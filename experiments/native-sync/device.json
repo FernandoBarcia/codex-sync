@@ -1,0 +1,21 @@
+{
+  "title": "Codex Sync (experimental)",
+  "description": "Automatic reading session delivery; requires explicit configuration and verified transport.",
+  "config": {
+    "file": "config.json"
+  },
+  "events": {
+    "reader.session": {
+      "connect": true,
+      "request": {
+        "method": "POST",
+        "url": "{cfg.server}/wp-json/codex-sync/v2/sessions",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Codex-Token": "{cfg.token}"
+        },
+        "body": "{\"source\":\"{cfg.source}\",\"session\":{\"document\":\"{event.document}\",\"start_time\":\"{event.start_time}\",\"duration_seconds\":\"{event.duration_seconds}\",\"start_progress_bp\":\"{event.start_progress_bp}\",\"end_progress_bp\":\"{event.end_progress_bp}\"}}"
+      }
+    }
+  }
+}
