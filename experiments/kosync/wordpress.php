@@ -71,3 +71,17 @@ add_action('rest_api_init',function(){
         }
     ]);
 });
+
+/** Experimental probe only: never acknowledge or return a fabricated bookmark list. */
+add_action('rest_api_init',function(){
+    if(!defined('CODEX_KOSYNC_SESSION_PROBE') || CODEX_KOSYNC_SESSION_PROBE!==true) return;
+    register_rest_route('codex-sync/kosync','/api/v1/bookmarks/(?P<document>[a-f0-9]{32})',[
+        'methods'=>['GET','PUT'],'permission_callback'=>'codex_kosync_lab_auth',
+        'callback'=>function($r){
+            if($r->get_method()==='GET' && (string)$r->get_param('cursor')==='0' && (string)$r->get_param('limit')==='1'){
+                return ['sync_version'=>2];
+            }
+            return new WP_Error('unsupported','Bookmark synchronization is not implemented',['status'=>501]);
+        }
+    ]);
+});
