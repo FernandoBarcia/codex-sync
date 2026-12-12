@@ -15,7 +15,16 @@ function codex_kosync_progress(array $p): array {
     $progress = codex_kosync_text($p['progress'] ?? null,4096);
     $percentage = $p['percentage'] ?? null;
     if ((!is_int($percentage) && !is_float($percentage)) || !is_finite((float)$percentage) || $percentage < 0 || $percentage > 1) throw new InvalidArgumentException('percentage');
-    return compact('document','device','device_id','progress','percentage');
+    $result=compact('document','device','device_id','progress','percentage');
+    $metadata=[];
+    if(is_array($p['metadata']??null)){
+        foreach(['filename'=>512,'title'=>512,'authors'=>512,'isbn'=>32] as $field=>$limit){
+            try{$metadata[$field]=codex_kosync_text($p['metadata'][$field]??null,$limit);}
+            catch(InvalidArgumentException $e){/* Optional metadata must not block progress. */}
+        }
+    }
+    if($metadata) $result['metadata']=$metadata;
+    return $result;
 }
 function codex_kosync_history_item(array $p, int $now): array {
     $document = codex_kosync_document($p['document'] ?? null);
