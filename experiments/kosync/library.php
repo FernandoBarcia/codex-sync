@@ -65,3 +65,15 @@ function codex_kosync_lab_title_candidates(string $document): array {
     }
     return $ids;
 }
+
+/** ISBN matches take priority; never link automatically. */
+function codex_kosync_lab_isbn_candidates(string $document): array {
+    if(!preg_match('/^[a-f0-9]{32}$/D',$document)) return [];
+    $p=get_option('codex_kosync_lab_p_'.$document,[]);
+    $isbn=$p['metadata']['isbn']??'';
+    if(!is_string($isbn)) return [];
+    $isbn=strtoupper(preg_replace('/[^0-9Xx]/','',$isbn));
+    if(!preg_match('/^(?:[0-9]{13}|[0-9]{9}[0-9X])$/D',$isbn)) return [];
+    $ids=get_posts(['post_type'=>'fb_book','post_status'=>['publish','private','draft'],'fields'=>'ids','numberposts'=>50,'meta_key'=>'_fb_book_isbn','meta_value'=>$isbn]);
+    return array_values(array_map('intval',array_filter($ids,static function($id){return current_user_can('edit_post',$id);})));
+}
