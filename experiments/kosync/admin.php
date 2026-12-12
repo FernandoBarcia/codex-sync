@@ -49,10 +49,12 @@ function codex_kosync_lab_screen(){
         if(!preg_match('/^[a-f0-9]{32}$/D',$doc)) continue;
         $p=get_option($name);
         if(!is_array($p)||($p['document']??null)!==$doc) continue;
-        $label=$doc.' — '.round(100*(float)($p['percentage']??0),2).'% — '.wp_date('Y-m-d H:i',(int)($p['timestamp']??0));
+        $meta=is_array($p['metadata']??null)?$p['metadata']:[];
+        $description=implode(' — ',array_filter([$meta['title']??$meta['filename']??'', $meta['authors']??'', $meta['isbn']??'']));
+        $label=($description!==''?$description.' — ':'').$doc.' — '.round(100*(float)($p['percentage']??0),2).'% — '.wp_date('Y-m-d H:i',(int)($p['timestamp']??0));
         echo '<option value="'.esc_attr($doc).'">'.esc_html($label).'</option>';
     }
-    echo '</select></label> <button class="button" name="lab_action" value="link">Link</button></form><p>Sync the desired book first. Up to 500 received documents are shown; the protocol does not provide a title.</p>';
+    echo '</select></label> <button class="button" name="lab_action" value="link">Link</button></form><p>Sync the desired book first. Up to 500 received documents are shown; Titles and ISBNs are shown when supplied by the reader.</p>';
     echo '<p>Showing up to 500 books.</p><h2>Linked books</h2><table class="widefat"><thead><tr><th>Book</th><th>Document</th><th>Progress</th><th>Reading time</th><th>Sessions</th></tr></thead><tbody>';
     $map=get_option('codex_kosync_lab_book_map',[]);
     foreach(is_array($map)?$map:[] as $id=>$doc){
