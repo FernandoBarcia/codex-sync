@@ -33,3 +33,9 @@ Source: https://github.com/crosspoint-reader/crosspoint-reader/blob/2.1.0rc/src/
 ## First milestone: user-initiated synchronization
 
 The first version uses the reader's native manual synchronization action. No background event plugin or firmware changes are required for this milestone. Automatic local recording and later user-initiated upload are separate from automatic network synchronization. Keep the experimental probe explicitly enabled only on the isolated test instance. Release acceptance requires physical progress and session upload, offline replay, deduplication, revocation and library display. Public production deployment remains blocked by unverified server certificates in the reader.
+
+## Physical reader validation — 2026-12-12
+
+The locally packaged 0.2.x series has been tested by the project owner with an Xteink X4 Pro: authentication, progress upload, session accumulation, manual and automatic library association, and frontend progress display. Repeated synchronization without reading did not increase the session count. The locally packaged 0.2.4 source has not yet been reconciled with this branch. Do not treat this branch as the tested 0.2.4 package.
+
+Pending: offline replay, suspend synchronization, revocation, history and statistics validation, source reconciliation and release packaging. The reader's unverified TLS certificates remain a security blocker for production readiness. No firmware changes are planned.
