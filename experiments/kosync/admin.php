@@ -52,6 +52,9 @@ function codex_kosync_lab_screen(){
         $meta=is_array($p['metadata']??null)?$p['metadata']:[];
         $description=implode(' — ',array_filter([$meta['title']??$meta['filename']??'', $meta['authors']??'', $meta['isbn']??'']));
         $label=($description!==''?$description.' — ':'').$doc.' — '.round(100*(float)($p['percentage']??0),2).'% — '.wp_date('Y-m-d H:i',(int)($p['timestamp']??0));
+        $candidates=codex_kosync_lab_title_candidates($doc);
+        if(count($candidates)===1) $label.=' — Suggested: '.get_the_title($candidates[0]).' (#'.$candidates[0].')';
+        elseif(count($candidates)>1) $label.=' — Multiple title matches; confirm manually';
         echo '<option value="'.esc_attr($doc).'">'.esc_html($label).'</option>';
     }
     echo '</select></label> <button class="button" name="lab_action" value="link">Link</button></form><p>Sync the desired book first. Up to 500 received documents are shown; Titles and ISBNs are shown when supplied by the reader.</p>';
