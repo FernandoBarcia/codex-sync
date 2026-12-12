@@ -55,3 +55,5 @@ jobs:
       - name: Verify REST routes and credential revocation
         run: |
           php /tmp/wp eval '$_SERVER["HTTPS"]="on"; $s=rest_get_server(); $routes=$s->get_routes(); foreach(["/codex-sync/kosync/users/auth","/codex-sync/kosync/syncs/progress","/codex-sync/kosync/api/v1/stats/sessions"] as $route){if(!isset($routes[$route])) throw new Exception($route);} $r=new WP_REST_Request("GET","/codex-sync/kosync/users/auth"); if($s->dispatch($r)->get_status()!==401) throw new Exception("anonymous accepted"); $key=md5("disposable"); update_option("codex_kosync_lab_account",["username"=>"lab","hash"=>password_hash($key,PASSWORD_DEFAULT)],false); $r->set_header("x-auth-user","lab"); $r->set_header("x-auth-key",$key); if($s->dispatch($r)->get_status()!==200) throw new Exception("auth failed"); delete_option("codex_kosync_lab_account"); if($s->dispatch($r)->get_status()!==401) throw new Exception("revocation failed");' --path=/tmp/codex-wp
+      - name: Verify synchronization data and replay
+        run: php /tmp/wp eval-file experiments/kosync/integration.php --path=/tmp/codex-wp
