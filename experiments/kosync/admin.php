@@ -34,6 +34,20 @@ function codex_kosync_lab_screen(){
     echo '<button class="button" name="lab_action" value="rotate">Generate / rotate test credentials</button> <button class="button" name="lab_action" value="revoke">Revoke credentials</button></form>';
     echo '<h2>Link existing book</h2><form method="post">';
     wp_nonce_field('codex_kosync_lab');
-    echo '<label>WordPress book ID <input name="book_id" type="number" min="1" required></label> <label>Document hash <input name="document" pattern="[a-f0-9]{32}" required></label> <button class="button" name="lab_action" value="link">Link</button></form>';
+    echo '<label>Book <select name="book_id" required><option value="">Select a book</option>';
+    $books=get_posts(['post_type'=>'fb_book','post_status'=>['publish','private','draft'],'numberposts'=>500,'orderby'=>'title','order'=>'ASC']);
+    foreach($books as $book){
+        if(!current_user_can('edit_post',$book->ID)) continue;
+        echo '<option value="'.esc_attr($book->ID).'">'.esc_html($book->post_title.' (#'.$book->ID.')').'</option>';
+    }
+    echo '</select></label> <label>Document hash <input name="document" pattern="[a-f0-9]{32}" required></label> <button class="button" name="lab_action" value="link">Link</button></form>';
+    echo '<p>Showing up to 500 books.</p><h2>Linked books</h2><table class="widefat"><thead><tr><th>Book</th><th>Document</th><th>Progress</th></tr></thead><tbody>';
+    $map=get_option('codex_kosync_lab_book_map',[]);
+    foreach(is_array($map)?$map:[] as $id=>$doc){
+        if(!current_user_can('edit_post',(int)$id)) continue;
+        $p=codex_kosync_lab_book_progress((int)$id);
+        echo '<tr><td>'.esc_html(get_the_title((int)$id)).'</td><td>'.esc_html($doc).'</td><td>'.esc_html($p?$p['percentage'].'%':'Not synced').'</td></tr>';
+    }
+    echo '</tbody></table>';
     echo '</div>';
 }
