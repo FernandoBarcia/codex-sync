@@ -53,12 +53,13 @@ function codex_kosync_lab_screen(){
         echo '<option value="'.esc_attr($doc).'">'.esc_html($label).'</option>';
     }
     echo '</select></label> <button class="button" name="lab_action" value="link">Link</button></form><p>Sync the desired book first. Up to 500 received documents are shown; the protocol does not provide a title.</p>';
-    echo '<p>Showing up to 500 books.</p><h2>Linked books</h2><table class="widefat"><thead><tr><th>Book</th><th>Document</th><th>Progress</th></tr></thead><tbody>';
+    echo '<p>Showing up to 500 books.</p><h2>Linked books</h2><table class="widefat"><thead><tr><th>Book</th><th>Document</th><th>Progress</th><th>Reading time</th><th>Sessions</th></tr></thead><tbody>';
     $map=get_option('codex_kosync_lab_book_map',[]);
     foreach(is_array($map)?$map:[] as $id=>$doc){
         if(!current_user_can('edit_post',(int)$id)) continue;
         $p=codex_kosync_lab_book_progress((int)$id);
-        echo '<tr><td>'.esc_html(get_the_title((int)$id)).'</td><td>'.esc_html($doc).'</td><td>'.esc_html($p?$p['percentage'].'%':'Not synced').'</td></tr>';
+        $stats=codex_kosync_lab_book_stats((int)$id);
+        echo '<tr><td>'.esc_html(get_the_title((int)$id)).'</td><td>'.esc_html($doc).'</td><td>'.esc_html($p?$p['percentage'].'%':'Not synced').'</td><td>'.esc_html($stats?sprintf('%dh %02dm',intdiv($stats['seconds'],3600),intdiv($stats['seconds']%3600,60)):'—').'</td><td>'.esc_html($stats?(string)$stats['sessions']:'—').'</td></tr>';
     }
     echo '</tbody></table>';
     echo '</div>';
