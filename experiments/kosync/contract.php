@@ -1,0 +1,29 @@
+<?php
+/** Experimental native protocol validators. No network routes registered. */
+function codex_kosync_document($v): string {
+    if (!is_string($v) || !preg_match('/^[a-f0-9]{32}$/D', $v)) throw new InvalidArgumentException('document');
+    return $v;
+}
+function codex_kosync_text($v, $max): string {
+    if (!is_string($v) || $v === '' || strlen($v) > $max || preg_match('/[\x00-\x1f\x7f]/', $v)) throw new InvalidArgumentException('text');
+    return $v;
+}
+function codex_kosync_progress(array $p): array {
+    $document = codex_kosync_document($p['document'] ?? null);
+    $device = codex_kosync_text($p['device'] ?? null,128);
+    $device_id = codex_kosync_text($p['device_id'] ?? $device,128);
+    $progress = codex_kosync_text($p['progress'] ?? null,4096);
+    $percentage = $p['percentage'] ?? null;
+    if ((!is_int($percentage) && !is_float($percentage)) || !is_finite((float)$percentage) || $percentage < 0 || $percentage > 1) throw new InvalidArgumentException('percentage');
+    return compact('document','device','device_id','progress','percentage');
+}
+function codex_kosync_history_item(array $p, int $now): array {
+    $document = codex_kosync_document($p['document'] ?? null);
+    $session_id = $p['session_id'] ?? null;
+    if (!is_string($session_id) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D',$session_id)) throw new InvalidArgumentException('session_id');
+    foreach (['started_at','ended_at','seconds','utc_offset_minutes'] as $k) if (!isset($p[$k]) || !is_int($p[$k])) throw new InvalidArgumentException($k);
+    $start=$p['started_at']; $end=$p['ended_at']; $seconds=$p['seconds']; $offset=$p['utc_offset_minutes'];
+    if ($start < 946684800 || $end > $now || $end <= $start || $end-$start > 604800 || $seconds < 10 || $seconds > $end-$start || abs($offset)>840) throw new InvalidArgumentException('session range');
+    // No progress fields: unknown is not zero. Keep separate from detailed events.
+    return compact('document','session_id','start','end','seconds','offset');
+}
