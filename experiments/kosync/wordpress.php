@@ -41,7 +41,7 @@ add_action('rest_api_init',function(){
             $now=time();$accepted=[];$refused=[];
             foreach($p['items'] as $item){
                 $id=is_array($item)?($item['session_id']??null):null;
-                if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,64}$/D',$id)) continue;
+                if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,64}$/D',$id)) return new WP_Error('invalid','Invalid session identifier',['status'=>422]);
                 try {
                     $v=codex_kosync_history_item($item,$now);
                     $name='codex_kosync_lab_s_'.hash('sha256',$device.':'.$id);
@@ -53,7 +53,12 @@ add_action('rest_api_init',function(){
                             $merged=$old;
                             $merged['end']=max($old['end'],$v['end']);
                             $merged['seconds']=max($old['seconds'],$v['seconds']);
-                            if($merged!==$old && !update_option($name,$merged,false) && get_option($name)!==$merged) return new WP_Error('storage','Storage failed',['status'=>500]);
+                            if($merged!==$old){
+                                global $wpdb;
+                                $changed=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND BINARY option_value=%s",maybe_serialize($merged),$name,maybe_serialize($old)));
+                                wp_cache_delete($name,'options');
+                                if($changed!==1) return new WP_Error('retry','Concurrent update; retry batch',['status'=>503]);
+                            }
                         }
                     }
                     $accepted[]=$id;
