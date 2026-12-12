@@ -49,8 +49,11 @@ add_action('rest_api_init',function(){
                         $old=get_option($name);
                         if(!is_array($old)) return new WP_Error('storage','Storage failed',['status'=>500]);
                         if($old!==$v){
-                            // Do not acknowledge conflicting checkpoints until reconciliation exists.
-                            return new WP_Error('conflict','Session checkpoint requires reconciliation',['status'=>409]);
+                            if($old['document']!==$v['document'] || $old['start']!==$v['start'] || $old['offset']!==$v['offset']) return new WP_Error('conflict','Session identity conflict',['status'=>409]);
+                            $merged=$old;
+                            $merged['end']=max($old['end'],$v['end']);
+                            $merged['seconds']=max($old['seconds'],$v['seconds']);
+                            if($merged!==$old && !update_option($name,$merged,false) && get_option($name)!==$merged) return new WP_Error('storage','Storage failed',['status'=>500]);
                         }
                     }
                     $accepted[]=$id;
