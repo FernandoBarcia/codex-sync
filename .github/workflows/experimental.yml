@@ -1,0 +1,98 @@
+name: Validate and prepare experimental release
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.0', '8.4']
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: disposable-test-password
+          MARIADB_DATABASE: codex_sync_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and unit tests
+        run: |
+          find wordpress tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/session-test.php
+          node --test tests/plugin-test.cjs
+      - name: Install disposable WordPress and reference library
+        run: |
+          git clone --depth 1 --branch 6.8.3 https://github.com/WordPress/WordPress.git /tmp/codex-wp
+          git clone https://github.com/FernandoBarcia/biblioteca-codex-wp.git /tmp/codex-library
+          git -C /tmp/codex-library checkout 0df0e137ebb22046996bab869d1f56e9945309e1
+          mkdir -p /tmp/codex-wp/wp-content/mu-plugins
+          printf '<?php require "/tmp/codex-library/biblioteca-codex.php";\n' > /tmp/codex-wp/wp-content/mu-plugins/library.php
+          cat > /tmp/codex-wp/wp-config.php <<'PHP'
+          <?php
+          define('DB_NAME','codex_sync_test');
+          define('DB_USER','root');
+          define('DB_PASSWORD','disposable-test-password');
+          define('DB_HOST','127.0.0.1:3306');
+          define('DB_CHARSET','utf8mb4');
+          define('DB_COLLATE','');
+          $table_prefix='wp_';
+          define('WP_DEBUG',true);
+          define('WP_HOME','https://codex-sync.test');
+          define('WP_SITEURL','https://codex-sync.test');
+          define('DISABLE_WP_CRON',true);
+          if (!defined('ABSPATH')) define('ABSPATH',__DIR__.'/');
+          require_once ABSPATH.'wp-settings.php';
+          PHP
+      - name: WordPress integration
+        env:
+          CODEX_SYNC_TEST_DISPOSABLE: 'yes'
+          WP_ROOT: /tmp/codex-wp
+          CODEX_SYNC_LIBRARY_PLUGIN: /tmp/codex-library/biblioteca-codex.php
+        run: php tests/integration-test.php
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex-sync-0.1.0-alpha.1
+          path: dist/*
+      - name: Prepare draft prerelease from develop
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v0.1.0-alpha.1
+          if gh release view "$tag" --json isDraft > /tmp/release.json 2>/dev/null; then
+            if ! python3 -c 'import json,sys; sys.exit(0 if json.load(open("/tmp/release.json"))["isDraft"] else 1)'; then
+              echo 'Existing release is published; leaving it untouched.'
+              exit 0
+            fi
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes-file docs/RELEASE.md --draft --prerelease
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title 'Codex Sync 0.1.0-alpha.1 — Importación manual experimental' --notes-file docs/RELEASE.md --draft --prerelease
+          fi
+          gh release upload "$tag" dist/* --clobber

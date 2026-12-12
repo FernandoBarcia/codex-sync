@@ -1,0 +1,7 @@
+{
+  "title": "Codex Sync",
+  "mount": "settings",
+  "description": "Exporta sesiones para Biblioteca Codex. Sin claves en el lector.",
+  "author": "Fernando Barcia",
+  "version": "0.1.0-alpha.1"
+}
