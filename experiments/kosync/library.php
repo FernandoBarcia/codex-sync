@@ -47,3 +47,21 @@ function codex_kosync_lab_book_stats(int $book_id): ?array {
     }while(count($rows)===250);
     return ['sessions'=>$count,'seconds'=>$seconds,'last_read_at'=>$last];
 }
+
+/** Exact normalized title suggestions only; never writes links. */
+function codex_kosync_lab_title_candidates(string $document): array {
+    if(!preg_match('/^[a-f0-9]{32}$/D',$document)) return [];
+    $p=get_option('codex_kosync_lab_p_'.$document,[]);
+    $title=$p['metadata']['title']??'';
+    if(!is_string($title)||trim($title)==='') return [];
+    $normalize=static function($s){
+        $s=remove_accents(trim($s));
+        return strtolower(preg_replace('/\s+/u',' ',$s)??$s);
+    };
+    $query=new WP_Query(['post_type'=>'fb_book','post_status'=>['publish','private','draft'],'title'=>$title,'posts_per_page'=>50,'no_found_rows'=>true]);
+    $ids=[];
+    foreach($query->posts as $book){
+        if(current_user_can('edit_post',$book->ID)&&$normalize($book->post_title)===$normalize($title)) $ids[]=(int)$book->ID;
+    }
+    return $ids;
+}
