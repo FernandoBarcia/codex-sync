@@ -40,7 +40,19 @@ function codex_kosync_lab_screen(){
         if(!current_user_can('edit_post',$book->ID)) continue;
         echo '<option value="'.esc_attr($book->ID).'">'.esc_html($book->post_title.' (#'.$book->ID.')').'</option>';
     }
-    echo '</select></label> <label>Document hash <input name="document" pattern="[a-f0-9]{32}" required></label> <button class="button" name="lab_action" value="link">Link</button></form>';
+    echo '</select></label> <label>Received document <select name="document" required><option value="">Select a document</option>';
+    global $wpdb;
+    $prefix='codex_kosync_lab_p_';
+    $names=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 500",$wpdb->esc_like($prefix).'%'));
+    foreach($names as $name){
+        $doc=substr($name,strlen($prefix));
+        if(!preg_match('/^[a-f0-9]{32}$/D',$doc)) continue;
+        $p=get_option($name);
+        if(!is_array($p)||($p['document']??null)!==$doc) continue;
+        $label=$doc.' — '.round(100*(float)($p['percentage']??0),2).'% — '.wp_date('Y-m-d H:i',(int)($p['timestamp']??0));
+        echo '<option value="'.esc_attr($doc).'">'.esc_html($label).'</option>';
+    }
+    echo '</select></label> <button class="button" name="lab_action" value="link">Link</button></form><p>Sync the desired book first. Up to 500 received documents are shown; the protocol does not provide a title.</p>';
     echo '<p>Showing up to 500 books.</p><h2>Linked books</h2><table class="widefat"><thead><tr><th>Book</th><th>Document</th><th>Progress</th></tr></thead><tbody>';
     $map=get_option('codex_kosync_lab_book_map',[]);
     foreach(is_array($map)?$map:[] as $id=>$doc){
