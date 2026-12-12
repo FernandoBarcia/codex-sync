@@ -1,6 +1,7 @@
 <?php
 if (!defined('WP_CLI') || !WP_CLI) exit;
 $_SERVER['HTTPS']='on';
+define('CODEX_KOSYNC_SESSION_PROBE',true);
 $GLOBALS['key']=md5('disposable-integration');
 $key=$GLOBALS['key'];
 update_option('codex_kosync_lab_account',['username'=>'lab','hash'=>password_hash($key,PASSWORD_DEFAULT)],false);
@@ -18,6 +19,13 @@ function lab_check($ok){if(!$ok) throw new RuntimeException('Assertion failed');
 $d=str_repeat('b',32);
 lab_request('PUT','/syncs/progress',['document'=>$d,'device'=>'X4','device_id'=>'x4','progress'=>'/body/1','percentage'=>0.42,'metadata'=>['title'=>'Synthetic book','authors'=>'Test Author','isbn'=>'9780306406157']]);
 lab_check(lab_request('GET','/syncs/progress/'.$d)['percentage']===0.42);
+$probe=new WP_REST_Request('GET','/codex-sync/kosync/api/v1/bookmarks/'.$d);
+$probe->set_query_params(['cursor'=>'0','limit'=>'1']);
+$probe->set_header('x-auth-user','lab');
+$probe->set_header('x-auth-key',$key);
+lab_check(rest_get_server()->dispatch($probe)->get_data()['sync_version']===2);
+$probe->set_method('PUT');
+lab_check(rest_get_server()->dispatch($probe)->get_status()===501);
 $t=time()-1000;
 $item=['session_id'=>'test_1','document'=>$d,'started_at'=>$t,'ended_at'=>$t+100,'seconds'=>80,'utc_offset_minutes'=>60];
 $batch=['device_id'=>'x4','device_time'=>time(),'items'=>[$item]];
