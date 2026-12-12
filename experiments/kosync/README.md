@@ -19,3 +19,13 @@ The native client appends /users/auth and /syncs/progress to its configured base
 Do not enter production WordPress credentials or expose this laboratory to the public Internet. For physical compatibility testing use an isolated trusted network, disposable WordPress instance, synthetic books and unique revocable laboratory credentials. Revoke them after testing. This is a risk reduction for testing, not a production security fix. A verified TLS client or another authenticated transport is required before production deployment. No firmware changes are proposed.
 
 Automatic native session upload triggers and session transport remain to be verified separately.
+
+## Native session compatibility test (2.1.0rc)
+
+On the disposable WordPress site only, add CODEX_KOSYNC_SESSION_PROBE=true in wp-config.php before WordPress loads. Select a CrossPoint Sync compatible server type, not plain KOSync, and disable clipping sync. Use the laboratory base URL and disposable account. Open a synthetic EPUB, read normally for at least 10 active seconds with a valid clock, close it, then invoke manual progress synchronization.
+
+The firmware probes GET /api/v1/bookmarks/{document}?cursor=0&limit=1 for sync_version=2. This laboratory responds only to that probe; bookmark operations return 501. SyncEngine.cpp in 2.1.0rc logs bookmark failure and independently attempts session upload. This is intentionally incomplete protocol support and must not be used with real bookmarks or production accounts.
+
+Check the lab dashboard for the document and link a synthetic fb_book. Repeat synchronization and confirm that the session count and duration do not increase without new reading. Repeat with Wi-Fi disconnected during reading and reconnect before manual synchronization. Record firmware version, clock validity, session count, duration and progress; never record credentials. Revoke the account afterwards.
+
+Source: https://github.com/crosspoint-reader/crosspoint-reader/blob/2.1.0rc/src/sync/SyncEngine.cpp
