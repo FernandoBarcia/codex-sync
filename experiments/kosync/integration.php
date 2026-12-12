@@ -32,5 +32,7 @@ wp_set_current_user(get_user_by('login','labadmin')->ID);
 $id=wp_insert_post(['post_type'=>'fb_book','post_title'=>'Synthetic book','post_status'=>'publish']);
 lab_check($id>0 && codex_kosync_lab_link_book($id,$d));
 lab_check(codex_kosync_lab_book_progress($id)['percentage']===42.0);
+$stats=codex_kosync_lab_book_stats($id);
+lab_check($stats['sessions']===1 && $stats['seconds']===160 && $stats['last_read_at']===$t+200);
 delete_option('codex_kosync_lab_account');
 echo "Integration OK\n";
