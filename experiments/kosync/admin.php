@@ -21,6 +21,8 @@ function codex_kosync_lab_screen(){
         }elseif($action==='revoke'){
             delete_option('codex_kosync_lab_account');
             $notice='Account revoked.';
+        }elseif($action==='unlink'){
+            $notice=codex_kosync_lab_unlink_book(absint($_POST['book_id']??0))?'Book unlinked; history retained.':'Unlink rejected.';
         }elseif($action==='link'){
             $book=absint($_POST['book_id']??0);
             $doc=sanitize_text_field(wp_unslash($_POST['document']??''));
@@ -28,6 +30,7 @@ function codex_kosync_lab_screen(){
         }
     }
     echo '<div class="wrap"><h1>Codex Sync Lab</h1><p>Disposable test site only. Reader TLS verification is not assured.</p>';
+    echo '<p>Server URL: <code>'.esc_html(rest_url('codex-sync/kosync')).'</code></p><p>Session probe: '.(defined('CODEX_KOSYNC_SESSION_PROBE')&&CODEX_KOSYNC_SESSION_PROBE===true?'Enabled':'Disabled').'</p>';
     if($notice!=='') echo '<p>'.esc_html($notice).'</p>';
     echo '<form method="post">';
     wp_nonce_field('codex_kosync_lab');
@@ -60,13 +63,13 @@ function codex_kosync_lab_screen(){
         echo '<option value="'.esc_attr($doc).'">'.esc_html($label).'</option>';
     }
     echo '</select></label> <button class="button" name="lab_action" value="link">Link</button></form><p>Sync the desired book first. Up to 500 received documents are shown; Titles and ISBNs are shown when supplied by the reader.</p>';
-    echo '<p>Showing up to 500 books.</p><h2>Linked books</h2><table class="widefat"><thead><tr><th>Book</th><th>Document</th><th>Progress</th><th>Reading time</th><th>Sessions</th></tr></thead><tbody>';
+    echo '<p>Showing up to 500 books.</p><h2>Linked books</h2><table class="widefat"><thead><tr><th>Book</th><th>Document</th><th>Progress</th><th>Reading time</th><th>Sessions</th><th>Actions</th></tr></thead><tbody>';
     $map=get_option('codex_kosync_lab_book_map',[]);
     foreach(is_array($map)?$map:[] as $id=>$doc){
         if(!current_user_can('edit_post',(int)$id)) continue;
         $p=codex_kosync_lab_book_progress((int)$id);
         $stats=codex_kosync_lab_book_stats((int)$id);
-        echo '<tr><td>'.esc_html(get_the_title((int)$id)).'</td><td>'.esc_html($doc).'</td><td>'.esc_html($p?$p['percentage'].'%':'Not synced').'</td><td>'.esc_html($stats?sprintf('%dh %02dm',intdiv($stats['seconds'],3600),intdiv($stats['seconds']%3600,60)):'—').'</td><td>'.esc_html($stats?(string)$stats['sessions']:'—').'</td></tr>';
+        echo '<tr><td>'.esc_html(get_the_title((int)$id)).'</td><td>'.esc_html($doc).'</td><td>'.esc_html($p?$p['percentage'].'%':'Not synced').'</td><td>'.esc_html($stats?sprintf('%dh %02dm',intdiv($stats['seconds'],3600),intdiv($stats['seconds']%3600,60)):'—').'</td><td>'.esc_html($stats?(string)$stats['sessions']:'—').'</td><td><form method="post">'.wp_nonce_field('codex_kosync_lab','_wpnonce',true,false).'<input type="hidden" name="book_id" value="'.esc_attr($id).'"><button class="button" name="lab_action" value="unlink">Unlink</button></form></td></tr>';
     }
     echo '</tbody></table>';
     echo '</div>';
