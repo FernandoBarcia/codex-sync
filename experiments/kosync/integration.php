@@ -16,7 +16,7 @@ function lab_request($method,$path,$data=null){
 }
 function lab_check($ok){if(!$ok) throw new RuntimeException('Assertion failed');}
 $d=str_repeat('b',32);
-lab_request('PUT','/syncs/progress',['document'=>$d,'device'=>'X4','device_id'=>'x4','progress'=>'/body/1','percentage'=>0.42]);
+lab_request('PUT','/syncs/progress',['document'=>$d,'device'=>'X4','device_id'=>'x4','progress'=>'/body/1','percentage'=>0.42,'metadata'=>['title'=>'Synthetic book','authors'=>'Test Author','isbn'=>'9781234567890']]);
 lab_check(lab_request('GET','/syncs/progress/'.$d)['percentage']===0.42);
 $t=time()-1000;
 $item=['session_id'=>'test_1','document'=>$d,'started_at'=>$t,'ended_at'=>$t+100,'seconds'=>80,'utc_offset_minutes'=>60];
@@ -31,7 +31,9 @@ lab_check(get_option('codex_kosync_lab_s_'.hash('sha256','x4:test_1'))['seconds'
 register_post_type('fb_book',['public'=>false]);
 wp_set_current_user(get_user_by('login','labadmin')->ID);
 $id=wp_insert_post(['post_type'=>'fb_book','post_title'=>'Synthetic book','post_status'=>'publish']);
-lab_check($id>0 && codex_kosync_lab_link_book($id,$d));
+lab_check($id>0);
+lab_check(codex_kosync_lab_title_candidates($d)===[$id]);
+lab_check(codex_kosync_lab_link_book($id,$d));
 lab_check(codex_kosync_lab_book_progress($id)['percentage']===42.0);
 $stats=codex_kosync_lab_book_stats($id);
 lab_check($stats['sessions']===1 && $stats['seconds']===160 && $stats['last_read_at']===$t+200);
