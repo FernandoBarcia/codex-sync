@@ -85,3 +85,28 @@ add_action('rest_api_init',function(){
         }
     ]);
 });
+
+/** Last result per operation only; never retain credentials, payloads or book identifiers. */
+add_filter('rest_post_dispatch',function($response,$server,$request){
+    $route=$request->get_route();
+    $prefix='/codex-sync/kosync/';
+    if(strpos($route,$prefix)!==0) return $response;
+    $path=substr($route,strlen($prefix));
+    $kind=null;
+    if($path==='users/auth') $kind='authentication';
+    elseif($path==='syncs/progress') $kind='progress_upload';
+    elseif(preg_match('~^syncs/progress/[a-f0-9]{32}$~D',$path)) $kind='progress_download';
+    elseif($path==='api/v1/stats/sessions') $kind='sessions';
+    elseif(strpos($path,'api/v1/bookmarks/')===0) $kind='extension_probe';
+    if($kind===null) return $response;
+    $status=$response->get_status();
+    // Avoid unauthenticated writes and never record secrets.
+    if($status===401 || $status===403) return $response;
+    $entry=['status'=>$status,'time'=>time()];
+    if($kind==='sessions' && $status===200){
+        $data=$response->get_data();
+        $entry['accepted']=count($data['accepted_session_ids']??[]);
+    }
+    update_option('codex_kosync_lab_diag_'.$kind,$entry,false);
+    return $response;
+},10,3);
