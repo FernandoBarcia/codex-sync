@@ -103,3 +103,11 @@ function codex_kosync_lab_isbn_variants(string $isbn): array {
     }
     return $out;
 }
+
+function codex_kosync_lab_unlink_book(int $book_id): bool {
+    if(!current_user_can('manage_options')||!current_user_can('edit_post',$book_id)) return false;
+    $map=get_option('codex_kosync_lab_book_map',[]);
+    if(!is_array($map)||!isset($map[$book_id])) return false;
+    unset($map[$book_id]);
+    return update_option('codex_kosync_lab_book_map',$map,false);
+}
