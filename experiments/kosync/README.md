@@ -6,7 +6,7 @@ Copy this directory into wp-content/plugins/codex-sync-native-lab. Activate Code
 
 Test progress upload, retrieval, repeated history upload, cumulative checkpoints, invalid credentials and revocation. Select a received document and an existing fb_book in the admin panel. No Biblioteca Codex metadata is modified.
 
-History is stored separately from progress; the native history payload does not include percentages. No automatic cross-protocol deduplication, clock-skew correction, production database migration, or frontend integration yet. Native automatic upload is not established. The lab uses a single isolated account and option-based storage, not a production schema. Deactivation revokes access but retains test records. Delete the disposable site after testing.
+History is stored separately from progress; the native history payload does not include percentages. No automatic cross-protocol deduplication, clock-skew correction, or production database migration. The separate personal Biblioteca plugin can display linked progress. The lab uses a single isolated account and option-based storage, not a production schema. Deactivation revokes access but retains test records. Delete the disposable site after testing.
 
 Run php test.php and lint every PHP file. These checks do not substitute for WordPress integration and physical-reader tests.
 
@@ -36,6 +36,6 @@ The first version uses the reader's native manual synchronization action. No bac
 
 ## Physical reader validation — 2026-12-12
 
-The locally packaged 0.2.x series has been tested by the project owner with an Xteink X4 Pro: authentication, progress upload, session accumulation, manual and automatic library association, and frontend progress display. Repeated synchronization without reading did not increase the session count. The locally packaged 0.2.4 source has not yet been reconciled with this branch. Do not treat this branch as the tested 0.2.4 package.
+This review imports the six PHP modules from the 0.2.4 package. The project owner confirmed from his Xteink X4 Pro that the percentage on his site increased when he put the reader to sleep. That check confirms progress, not the automatic upload of sessions. Manual progress and session uploads were also reported.
 
-Pending: offline replay, suspend synchronization, revocation, history and statistics validation, source reconciliation and release packaging. The reader's unverified TLS certificates remain a security blocker for production readiness. No firmware changes are planned.
+Pending physical checks: offline replay, upload of sessions on suspend, revocation, and detailed history and statistics. The reader's unverified TLS certificates remain a security blocker for production readiness. No firmware changes are planned.

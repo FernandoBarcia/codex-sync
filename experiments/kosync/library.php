@@ -22,8 +22,12 @@ function codex_kosync_lab_link_book(int $book_id,string $doc): bool {
     $map=get_option('codex_kosync_lab_book_map',[]);
     if (!is_array($map)) return false;
     foreach($map as $id=>$existing) if ((int)$id!==$book_id && $existing===$doc) return false;
-    $map[$book_id]=$doc;
-    return update_option('codex_kosync_lab_book_map',$map,false)||get_option('codex_kosync_lab_book_map')===$map;
+    if(isset($map[$book_id]) && $map[$book_id]!==$doc) return false;
+    if(!is_array(get_option('codex_kosync_lab_p_'.$doc))) return false;
+    $new=$map;$new[$book_id]=$doc;
+    if(!codex_sync_save_map($map,$new)) return false;
+    delete_option('codex_sync_unlinked_'.$doc);
+    return true;
 }
 
 /** Lab-only totals, scoped to native history; no merging with imported history. */
@@ -108,6 +112,55 @@ function codex_kosync_lab_unlink_book(int $book_id): bool {
     if(!current_user_can('manage_options')||!current_user_can('edit_post',$book_id)) return false;
     $map=get_option('codex_kosync_lab_book_map',[]);
     if(!is_array($map)||!isset($map[$book_id])) return false;
-    unset($map[$book_id]);
-    return update_option('codex_kosync_lab_book_map',$map,false);
+    update_option('codex_sync_unlinked_'.$map[$book_id],true,false);
+    $new=$map;unset($new[$book_id]);
+    return codex_sync_save_map($map,$new);
+}
+
+function codex_sync_duration(int $seconds): string {
+ $seconds=max(0,$seconds); return sprintf('%dh %02dm %02ds',intdiv($seconds,3600),intdiv($seconds%3600,60),$seconds%60);
+}
+add_action('add_meta_boxes_fb_book',function(){
+ add_meta_box('codex-sync-reading','Codex Sync · Xteink',function($post){
+  if(!current_user_can('edit_post',$post->ID)) return;
+  $p=codex_kosync_lab_book_progress((int)$post->ID); $stats=codex_kosync_lab_book_stats((int)$post->ID);
+  if(!$p){echo '<p>Sin documento vinculado.</p>';return;}
+  echo '<p><strong>'.esc_html(number_format_i18n($p['percentage'],2)).' %</strong></p><progress max="100" value="'.esc_attr($p['percentage']).'" style="width:100%"></progress>';
+  if($stats) echo '<p>'.esc_html(codex_sync_duration($stats['seconds']).' · '.$stats['sessions'].' sesiones').'</p>';
+ },'fb_book','side');
+});
+
+/** Match only unambiguous metadata, never create books or replace links. */
+function codex_sync_auto_link(string $doc): bool {
+    if(!get_option('codex_sync_auto_link_enabled',true)||!preg_match('/^[a-f0-9]{32}$/D',$doc)||get_option('codex_sync_unlinked_'.$doc,false)) return false;
+    $map=get_option('codex_kosync_lab_book_map',[]);
+    if(!is_array($map)||in_array($doc,$map,true)) return false;
+    $p=get_option('codex_kosync_lab_p_'.$doc,[]);
+    $m=$p['metadata']??[];
+    $norm=static function($s){return strtolower(remove_accents(trim(preg_replace('/\s+/u',' ',(string)$s)??'')));};
+    $isbn=codex_kosync_lab_isbn_variants(strtoupper(preg_replace('/[^0-9Xx]/','',(string)($m['isbn']??''))));
+    $title=$norm($m['title']??''); $author=$norm($m['authors']??'');
+    if(!$isbn && (!$title||!$author)) return false;
+    $isbn_ids=[];$title_ids=[];
+    $ids=get_posts(['post_type'=>'fb_book','post_status'=>['publish','private','draft'],'fields'=>'ids','numberposts'=>-1,'suppress_filters'=>true]);
+    foreach($ids as $id){
+        $stored=codex_kosync_lab_isbn_variants(strtoupper(preg_replace('/[^0-9Xx]/','',(string)get_post_meta($id,'_fb_book_isbn',true))));
+        if($isbn && array_intersect($isbn,$stored)) $isbn_ids[]=(int)$id;
+        if($title && $author && $norm(get_post_field('post_title',$id,'raw'))===$title && $norm(get_post_meta($id,'_fb_book_author',true))===$author && (!$isbn||!$stored||array_intersect($isbn,$stored))) $title_ids[]=(int)$id;
+    }
+    $matches=$isbn_ids?:$title_ids;
+    if(count($matches)!==1||isset($map[$matches[0]])) return false;
+    $new=$map;$new[$matches[0]]=$doc;
+    return codex_sync_save_map($map,$new);
+}
+
+/** Shared compare-and-swap for all mapping writers. */
+function codex_sync_save_map(array $map,array $new): bool {
+    if($map===$new) return true;
+    global $wpdb;
+    $name='codex_kosync_lab_book_map';
+    if(get_option($name,false)===false) return !$map && add_option($name,$new,'',false);
+    $ok=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND BINARY option_value=%s",maybe_serialize($new),$name,maybe_serialize($map)));
+    wp_cache_delete($name,'options');wp_cache_delete('alloptions','options');
+    return $ok===1;
 }
