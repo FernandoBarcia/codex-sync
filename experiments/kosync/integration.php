@@ -1,7 +1,8 @@
 <?php
 if (!defined('WP_CLI') || !WP_CLI) exit;
 $_SERVER['HTTPS']='on';
-$key=md5('disposable-integration');
+$GLOBALS['key']=md5('disposable-integration');
+$key=$GLOBALS['key'];
 update_option('codex_kosync_lab_account',['username'=>'lab','hash'=>password_hash($key,PASSWORD_DEFAULT)],false);
 function lab_request($method,$path,$data=null){
     global $key;
