@@ -28,3 +28,38 @@ add_action('rest_api_init',function(){
     }]);
     register_rest_route($ns,'/syncs/progress/(?P<document>[a-f0-9]{32})',['methods'=>'GET','permission_callback'=>'codex_kosync_lab_auth','callback'=>fn($r)=>rest_ensure_response(get_option('codex_kosync_lab_p_'.$r['document'],(object)[]))]);
 });
+
+/** Store immutable measured history separately from progress; never invent percentages. */
+add_action('rest_api_init',function(){
+    register_rest_route('codex-sync/kosync','/api/v1/stats/sessions',[
+        'methods'=>'PUT','permission_callback'=>'codex_kosync_lab_auth',
+        'callback'=>function($r){
+            if(strlen($r->get_body())>32768) return new WP_Error('too_large','Too large',['status'=>413]);
+            $p=$r->get_json_params();
+            if(!is_array($p)||!isset($p['items'])||!is_array($p['items'])||count($p['items'])<1||count($p['items'])>20) return new WP_Error('invalid','Invalid batch',['status'=>403]);
+            try {$device=codex_kosync_text($p['device_id']??null,128);} catch(InvalidArgumentException $e){return new WP_Error('invalid','Invalid device',['status'=>403]);}
+            $now=time();$accepted=[];$refused=[];
+            foreach($p['items'] as $item){
+                $id=is_array($item)?($item['session_id']??null):null;
+                if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,64}$/D',$id)) continue;
+                try {
+                    $v=codex_kosync_history_item($item,$now);
+                    $name='codex_kosync_lab_s_'.hash('sha256',$device.':'.$id);
+                    if(!add_option($name,$v,'',false)){
+                        $old=get_option($name);
+                        if(!is_array($old)) return new WP_Error('storage','Storage failed',['status'=>500]);
+                        if($old!==$v){
+                            // Do not acknowledge conflicting checkpoints until reconciliation exists.
+                            return new WP_Error('conflict','Session checkpoint requires reconciliation',['status'=>409]);
+                        }
+                    }
+                    $accepted[]=$id;
+                } catch(InvalidArgumentException $e){
+                    // Preserve the reader's outbox for unsupported clock correction.
+                    return new WP_Error('invalid','Unsupported session; retained on reader',['status'=>422]);
+                }
+            }
+            return ['until'=>$now,'accepted_session_ids'=>$accepted,'refused'=>$refused];
+        }
+    ]);
+});
