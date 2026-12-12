@@ -29,3 +29,7 @@ The firmware probes GET /api/v1/bookmarks/{document}?cursor=0&limit=1 for sync_v
 Check the lab dashboard for the document and link a synthetic fb_book. Repeat synchronization and confirm that the session count and duration do not increase without new reading. Repeat with Wi-Fi disconnected during reading and reconnect before manual synchronization. Record firmware version, clock validity, session count, duration and progress; never record credentials. Revoke the account afterwards.
 
 Source: https://github.com/crosspoint-reader/crosspoint-reader/blob/2.1.0rc/src/sync/SyncEngine.cpp
+
+## First milestone: user-initiated synchronization
+
+The first version uses the reader's native manual synchronization action. No background event plugin or firmware changes are required for this milestone. Automatic local recording and later user-initiated upload are separate from automatic network synchronization. Keep the experimental probe explicitly enabled only on the isolated test instance. Release acceptance requires physical progress and session upload, offline replay, deduplication, revocation and library display. Public production deployment remains blocked by unverified server certificates in the reader.
