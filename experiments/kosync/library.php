@@ -25,3 +25,25 @@ function codex_kosync_lab_link_book(int $book_id,string $doc): bool {
     $map[$book_id]=$doc;
     return update_option('codex_kosync_lab_book_map',$map,false)||get_option('codex_kosync_lab_book_map')===$map;
 }
+
+/** Lab-only totals, scoped to native history; no merging with imported history. */
+function codex_kosync_lab_book_stats(int $book_id): ?array {
+    if($book_id<=0||get_post_type($book_id)!=='fb_book') return null;
+    $map=get_option('codex_kosync_lab_book_map',[]);
+    $doc=is_array($map)?($map[$book_id]??null):null;
+    if(!is_string($doc)||!preg_match('/^[a-f0-9]{32}$/D',$doc)) return null;
+    global $wpdb;
+    $prefix='codex_kosync_lab_s_';
+    $cursor=0;$count=0;$seconds=0;$last=null;
+    do {
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT option_id,option_value FROM {$wpdb->options} WHERE option_id>%d AND option_name LIKE %s ORDER BY option_id LIMIT 250",$cursor,$wpdb->esc_like($prefix).'%'));
+        if(!is_array($rows)) return null;
+        foreach($rows as $row){
+            $cursor=(int)$row->option_id;
+            $s=maybe_unserialize($row->option_value);
+            if(!is_array($s)||($s['document']??null)!==$doc||!isset($s['seconds'],$s['end'])) continue;
+            $count++;$seconds+=(int)$s['seconds'];$last=max($last??0,(int)$s['end']);
+        }
+    }while(count($rows)===250);
+    return ['sessions'=>$count,'seconds'=>$seconds,'last_read_at'=>$last];
+}
