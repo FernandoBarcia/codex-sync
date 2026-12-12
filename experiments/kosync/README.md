@@ -2,7 +2,7 @@
 
 Not for production. CrossPoint TLS peer verification is not assured. Use a disposable WordPress site, synthetic books and unique disposable credentials. Never reuse your WordPress password.
 
-Copy this directory into wp-content/plugins/codex-sync-native-lab. Set CODEX_KOSYNC_LAB to true in the test site's wp-config.php, then activate Codex Sync Native Lab. Under Tools > Codex Sync Lab generate credentials. Configure the reader with the test site's HTTPS origin followed by /wp-json/codex-sync/kosync. Verify the actual firmware URL construction before testing. Revoke credentials and deactivate after testing.
+Copy this directory into wp-content/plugins/codex-sync-native-lab. Activate Codex Sync; the native compatibility routes are enabled by default. Under Tools > Codex Sync generate credentials. Configure the reader with the test site's HTTPS origin followed by /wp-json/codex-sync/kosync. Verify the actual firmware URL construction before testing. Revoke credentials and deactivate after testing.
 
 Test progress upload, retrieval, repeated history upload, cumulative checkpoints, invalid credentials and revocation. Select a received document and an existing fb_book in the admin panel. No Biblioteca Codex metadata is modified.
 
@@ -22,7 +22,7 @@ Automatic native session upload triggers and session transport remain to be veri
 
 ## Native session compatibility test (2.1.0rc)
 
-On the disposable WordPress site only, add CODEX_KOSYNC_SESSION_PROBE=true in wp-config.php before WordPress loads. Select a CrossPoint Sync compatible server type, not plain KOSync, and disable clipping sync. Use the laboratory base URL and disposable account. Open a synthetic EPUB, read normally for at least 10 active seconds with a valid clock, close it, then invoke manual progress synchronization.
+The session compatibility probe is enabled by default unless CODEX_KOSYNC_SESSION_PROBE is explicitly disabled. Select a CrossPoint Sync compatible server type, not plain KOSync, and disable clipping sync. Use the laboratory base URL and disposable account. Open a synthetic EPUB, read normally for at least 10 active seconds with a valid clock, close it, then invoke manual progress synchronization.
 
 The firmware probes GET /api/v1/bookmarks/{document}?cursor=0&limit=1 for sync_version=2. This laboratory responds only to that probe; bookmark operations return 501. SyncEngine.cpp in 2.1.0rc logs bookmark failure and independently attempts session upload. This is intentionally incomplete protocol support and must not be used with real bookmarks or production accounts.
 
@@ -32,7 +32,7 @@ Source: https://github.com/crosspoint-reader/crosspoint-reader/blob/2.1.0rc/src/
 
 ## First milestone: user-initiated synchronization
 
-The first version uses the reader's native manual synchronization action. No background event plugin or firmware changes are required for this milestone. Automatic local recording and later user-initiated upload are separate from automatic network synchronization. Keep the experimental probe explicitly enabled only on the isolated test instance. Release acceptance requires physical progress and session upload, offline replay, deduplication, revocation and library display. Public production deployment remains blocked by unverified server certificates in the reader.
+The first version uses the reader's native manual synchronization action. No background event plugin or firmware changes are required for this milestone. Automatic local recording and later user-initiated upload are separate from automatic network synchronization. Use the compatibility probe only on an isolated test instance. Release acceptance requires physical progress and session upload, offline replay, deduplication, revocation and library display. Public production deployment remains blocked by unverified server certificates in the reader.
 
 ## Physical reader validation — 2026-12-12
 
