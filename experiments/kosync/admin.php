@@ -35,6 +35,14 @@ function codex_kosync_lab_screen(){
     echo '<form method="post">';
     wp_nonce_field('codex_kosync_lab');
     echo '<button class="button" name="lab_action" value="rotate">Generate / rotate test credentials</button> <button class="button" name="lab_action" value="revoke">Revoke credentials</button></form>';
+    echo '<h2>Connection diagnostics</h2><table class="widefat"><thead><tr><th>Operation</th><th>Last result</th><th>Time</th></tr></thead><tbody>';
+    foreach(['authentication','progress_upload','progress_download','sessions','extension_probe'] as $kind){
+        $entry=get_option('codex_kosync_lab_diag_'.$kind,[]);
+        $result=isset($entry['status'])?'HTTP '.(int)$entry['status']:'Not received';
+        if(isset($entry['accepted'])) $result.=' — '.(int)$entry['accepted'].' accepted';
+        echo '<tr><td>'.esc_html(str_replace('_',' ',$kind)).'</td><td>'.esc_html($result).'</td><td>'.esc_html(isset($entry['time'])?wp_date('Y-m-d H:i:s',(int)$entry['time']):'—').'</td></tr>';
+    }
+    echo '</tbody></table>';
     echo '<h2>Link existing book</h2><form method="post">';
     wp_nonce_field('codex_kosync_lab');
     echo '<label>Book <select name="book_id" required><option value="">Select a book</option>';
