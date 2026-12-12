@@ -73,7 +73,29 @@ function codex_kosync_lab_isbn_candidates(string $document): array {
     $isbn=$p['metadata']['isbn']??'';
     if(!is_string($isbn)) return [];
     $isbn=strtoupper(preg_replace('/[^0-9Xx]/','',$isbn));
-    if(!preg_match('/^(?:[0-9]{13}|[0-9]{9}[0-9X])$/D',$isbn)) return [];
-    $ids=get_posts(['post_type'=>'fb_book','post_status'=>['publish','private','draft'],'fields'=>'ids','numberposts'=>50,'meta_key'=>'_fb_book_isbn','meta_value'=>$isbn]);
+    $variants=codex_kosync_lab_isbn_variants($isbn);
+    if(!$variants) return [];
+    $ids=get_posts(['post_type'=>'fb_book','post_status'=>['publish','private','draft'],'fields'=>'ids','numberposts'=>50,'meta_query'=>[['key'=>'_fb_book_isbn','value'=>$variants,'compare'=>'IN']]]);
     return array_values(array_map('intval',array_filter($ids,static function($id){return current_user_can('edit_post',$id);})));
+}
+
+function codex_kosync_lab_isbn_variants(string $isbn): array {
+    if(preg_match('/^[0-9]{9}[0-9X]$/D',$isbn)){
+        $sum=0;for($i=0;$i<10;$i++) $sum+=(10-$i)*($isbn[$i]==='X'?10:(int)$isbn[$i]);
+        if($sum%11!==0) return [];
+        $base='978'.substr($isbn,0,9);
+    }elseif(preg_match('/^[0-9]{13}$/D',$isbn)){
+        $base=substr($isbn,0,12);
+    }else return [];
+    $sum=0;for($i=0;$i<12;$i++) $sum+=(int)$base[$i]*($i%2?3:1);
+    $full=$base.((10-$sum%10)%10);
+    if(strlen($isbn)===13 && $isbn!==$full) return [];
+    $out=[$full];
+    if(substr($full,0,3)==='978'){
+        $short=substr($full,3,9);$sum=0;
+        for($i=0;$i<9;$i++) $sum+=(10-$i)*(int)$short[$i];
+        $digit=(11-$sum%11)%11;
+        $out[]=$short.($digit===10?'X':(string)$digit);
+    }
+    return $out;
 }
