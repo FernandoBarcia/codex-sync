@@ -16,3 +16,16 @@ jobs:
       - run: php -v
       - run: find experiments/kosync -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: php experiments/kosync/test.php
+      - name: Package laboratory plugin
+        run: |
+          mkdir -p dist/codex-sync-native-lab
+          cp experiments/kosync/{codex-sync-lab,wordpress,contract,library,admin}.php dist/codex-sync-native-lab/
+          cp experiments/kosync/README.md dist/codex-sync-native-lab/
+          cd dist
+          zip -r codex-sync-native-lab.zip codex-sync-native-lab
+          unzip -t codex-sync-native-lab.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex-sync-native-lab
+          path: dist/codex-sync-native-lab.zip
+          if-no-files-found: error
