@@ -18,6 +18,14 @@ function codex_kosync_lab_book_progress(int $book_id): ?array {
     return ['book_id'=>$book_id,'document'=>$doc,'percentage'=>round(100*(float)$p['percentage'],2),'fraction'=>(float)$p['percentage'],'updated_at'=>(int)$p['timestamp']];
 }
 
+/** The book linked to a document, or 0. */
+function codex_sync_book_for_document(string $doc): int {
+    $map=get_option('codex_kosync_lab_book_map',[]);
+    if(!is_array($map)||!preg_match('/^[a-f0-9]{32}$/D',$doc)) return 0;
+    $id=array_search($doc,$map,true);
+    return $id===false?0:(int)$id;
+}
+
 /**
  * Progress of every linked book the current user may edit, keyed by book ID: one entry per book, never per document.
  * Books without a valid progress record are left out, so callers can tell «not linked» from «0 %».

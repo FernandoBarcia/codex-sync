@@ -38,6 +38,8 @@ add_action('rest_api_init',function(){
             $ok=update_option($name,$v,false);
             if(!$ok && get_option($name)!==$v) return new WP_Error('storage','Storage failed',['status'=>500]);
             codex_sync_auto_link($v['document']);
+            // For the library: it decides what a finished reading means (Biblioteca 1.60.7 marks the book read).
+            do_action('codex_sync_progress_saved',$v['document'],(float)$v['percentage']);
             return ['document'=>$v['document'],'timestamp'=>$v['timestamp']];
         } catch(InvalidArgumentException $e){return new WP_Error('invalid','Invalid progress',['status'=>400]);}
     }]);

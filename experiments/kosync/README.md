@@ -46,6 +46,8 @@ Additive changes on top of the imported 0.2.4 modules; no new routes, no schema 
 
 - `codex_kosync_lab_book_progress()` also returns `fraction`, the reader's 0–1 value exactly as received. `percentage` keeps its two-decimal rounding for the admin screens.
 - `codex_sync_linked_progress()` returns the progress of every linked book the current user may edit, keyed by book ID (one entry per book, never one per document). Biblioteca 1.60.5 exposes it to the iOS app as `GET /wp-json/fb-books/v1/progress`.
+- After each stored progress, the action `codex_sync_progress_saved($document, $fraction)` lets the library react; `codex_sync_book_for_document()` gives the linked book. Biblioteca 1.60.7 uses it to mark a book read when the reader reaches its last page (exactly 1: CrossPoint sends no finished flag of its own). The setting «Marcar como leído al llegar a la última página» in Tools › Codex Sync switches it off.
+- Fix: the automatic settings are stored as 1 or 0. `update_option()` does not store `false` for an option that was never saved, so unticking «Vincular automáticamente» was lost.
 - `integration.php` now checks the untouched fraction, repeated uploads without duplicate links and the anonymous case.
 
 ### CrossPoint rounding (read-only review of crosspoint-reader `e204e68`, 2026-12-12)
