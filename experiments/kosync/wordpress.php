@@ -7,7 +7,19 @@ function codex_kosync_lab_auth($r) {
     $user=$r->get_header('x-auth-user');
     $key=$r->get_header('x-auth-key');
     $cfg=get_option('codex_kosync_lab_account',[]);
-    if (!is_ssl() || !is_array($cfg) || empty($cfg['username']) || empty($cfg['hash']) || !is_string($key) || !preg_match('/^[a-f0-9]{32}$/D',$key) || !hash_equals($cfg['username'],(string)$user) || !password_verify($key,$cfg['hash'])) return new WP_Error('unauthorized','Unauthorized',['status'=>401]);
+    $reason='';
+    if(!is_ssl()) $reason='HTTPS no detectado';
+    elseif(!is_array($cfg)||empty($cfg['username'])||empty($cfg['hash'])) $reason='Sin credenciales activas';
+    elseif(!$user||!$key) $reason='Faltan cabeceras de autenticación';
+    elseif(!is_string($key)||!preg_match('/^[a-f0-9]{32}$/D',$key)) $reason='Formato de clave incorrecto';
+    elseif(!hash_equals($cfg['username'],(string)$user)||!password_verify($key,$cfg['hash'])) $reason='Credenciales incorrectas';
+    if($reason!==''){
+        if($r->get_route()==='/codex-sync/kosync/users/auth'){
+            $old=get_option('codex_kosync_lab_diag_authentication',[]);
+            if(time()-(int)($old['time']??0)>=15) update_option('codex_kosync_lab_diag_authentication',['status'=>401,'time'=>time(),'reason'=>$reason],false);
+        }
+        return new WP_Error('unauthorized','Unauthorized',['status'=>401]);
+    }
     return true;
 }
 add_action('rest_api_init',function(){
@@ -21,8 +33,13 @@ add_action('rest_api_init',function(){
             $v=codex_kosync_progress($p);
             $v['timestamp']=time();
             $name='codex_kosync_lab_p_'.$v['document'];
+            $old=get_option($name,[]);
+            if(is_array($old)&&is_array($old['metadata']??null)) $v['metadata']=array_merge($old['metadata'],$v['metadata']??[]);
             $ok=update_option($name,$v,false);
             if(!$ok && get_option($name)!==$v) return new WP_Error('storage','Storage failed',['status'=>500]);
+            codex_sync_auto_link($v['document']);
+            // For the library: it decides what a finished reading means (Biblioteca 1.60.7 marks the book read).
+            do_action('codex_sync_progress_saved',$v['document'],(float)$v['percentage']);
             return ['document'=>$v['document'],'timestamp'=>$v['timestamp']];
         } catch(InvalidArgumentException $e){return new WP_Error('invalid','Invalid progress',['status'=>400]);}
     }]);
@@ -43,6 +60,7 @@ add_action('rest_api_init',function(){
                 $id=is_array($item)?($item['session_id']??null):null;
                 if(!is_string($id)||!preg_match('/^[A-Za-z0-9_-]{1,64}$/D',$id)) return new WP_Error('invalid','Invalid session identifier',['status'=>422]);
                 try {
+                    if(!is_array($item)) throw new InvalidArgumentException('session');
                     $v=codex_kosync_history_item($item,$now);
                     $name='codex_kosync_lab_s_'.hash('sha256',$device.':'.$id);
                     if(!add_option($name,$v,'',false)){

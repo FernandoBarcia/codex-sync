@@ -6,7 +6,7 @@ Copy this directory into wp-content/plugins/codex-sync-native-lab. Activate Code
 
 Test progress upload, retrieval, repeated history upload, cumulative checkpoints, invalid credentials and revocation. Select a received document and an existing fb_book in the admin panel. No Biblioteca Codex metadata is modified.
 
-History is stored separately from progress; the native history payload does not include percentages. No automatic cross-protocol deduplication, clock-skew correction, production database migration, or frontend integration yet. Native automatic upload is not established. The lab uses a single isolated account and option-based storage, not a production schema. Deactivation revokes access but retains test records. Delete the disposable site after testing.
+History is stored separately from progress; the native history payload does not include percentages. No automatic cross-protocol deduplication, clock-skew correction, or production database migration. The separate personal Biblioteca plugin can display linked progress. The lab uses a single isolated account and option-based storage, not a production schema. Deactivation revokes access but retains test records. Delete the disposable site after testing.
 
 Run php test.php and lint every PHP file. These checks do not substitute for WordPress integration and physical-reader tests.
 
@@ -36,6 +36,25 @@ The first version uses the reader's native manual synchronization action. No bac
 
 ## Physical reader validation — 2026-12-12
 
-The locally packaged 0.2.x series has been tested by the project owner with an Xteink X4 Pro: authentication, progress upload, session accumulation, manual and automatic library association, and frontend progress display. Repeated synchronization without reading did not increase the session count. The locally packaged 0.2.4 source has not yet been reconciled with this branch. Do not treat this branch as the tested 0.2.4 package.
+This review imports the six PHP modules from the 0.2.4 package. The project owner confirmed from his Xteink X4 Pro that the percentage on his site increased when he put the reader to sleep. That check confirms progress, not the automatic upload of sessions. Manual progress and session uploads were also reported.
 
-Pending: offline replay, suspend synchronization, revocation, history and statistics validation, source reconciliation and release packaging. The reader's unverified TLS certificates remain a security blocker for production readiness. No firmware changes are planned.
+Pending physical checks: offline replay, upload of sessions on suspend, revocation, and detailed history and statistics. The reader's unverified TLS certificates remain a security blocker for production readiness. No firmware changes are planned.
+
+## 0.2.5 (unreleased) — iOS progress contract
+
+Additive changes on top of the imported 0.2.4 modules; no new routes, no schema change, no firmware change.
+
+- `codex_kosync_lab_book_progress()` also returns `fraction`, the reader's 0–1 value exactly as received. `percentage` keeps its two-decimal rounding for the admin screens.
+- `codex_sync_linked_progress()` returns the progress of every linked book the current user may edit, keyed by book ID (one entry per book, never one per document). Biblioteca 1.60.5 exposes it to the iOS app as `GET /wp-json/fb-books/v1/progress`.
+- After each stored progress, the action `codex_sync_progress_saved($document, $fraction)` lets the library react; `codex_sync_book_for_document()` gives the linked book. Biblioteca 1.60.7 uses it to mark a book read when the reader reaches its last page (exactly 1: CrossPoint sends no finished flag of its own). The setting «Marcar como leído al llegar a la última página» in Tools › Codex Sync switches it off.
+- Progress metadata also keeps `series` and `series_index` (CrossPoint sends them from the EPUB with extended metadata). With the setting «Crear en Leyendo los libros nuevos…», Biblioteca 1.61.0 creates the book of a document the library does not have, already linked, on the same event.
+- Fix: the automatic settings are stored as 1 or 0. `update_option()` does not store `false` for an option that was never saved, so unticking «Vincular automáticamente» was lost.
+- `integration.php` now checks the untouched fraction, repeated uploads without duplicate links and the anonymous case.
+
+### CrossPoint rounding (read-only review of crosspoint-reader `e204e68`, 2026-12-12)
+
+The reader sends `percentage` as a 0–1 float. On screen it rounds half up to a whole number: `static_cast<int>(fraction * 100 + 0.5)` in the reader menu, the toolbar and the home screen (`EpubReaderActivity::bookPercentFor`, `BookProgress.cpp`); the status bar prints `%.0f%%`, which also rounds to the nearest. It never truncates. Clients that show whole percentages should round half up so 43.5 % reads «44 %» on both screens.
+
+### TLS limitation (unchanged)
+
+Every HTTP client of the firmware at `e204e68` still calls `setInsecure()` (`KOReaderSyncClient.cpp`, `PluginHttp.cpp`); no CA certificate or bundle is configured anywhere. The reader therefore does not authenticate the server: on an untrusted network an intermediary could read the `x-auth-key` header and the progress, and then write progress or sessions with it. It cannot reach the WordPress account or application passwords, which never leave the iOS app. Mitigations within this plugin: a dedicated reader-only credential (never a WordPress password), short rotation and immediate revocation from Tools › Codex Sync, strict payload validation, and no route that changes book fields or states. Synchronise on a trusted network. No firmware changes are planned; a definitive release still requires this limitation to be accepted explicitly.

@@ -18,10 +18,13 @@ function codex_kosync_progress(array $p): array {
     $result=compact('document','device','device_id','progress','percentage');
     $metadata=[];
     if(is_array($p['metadata']??null)){
-        foreach(['filename'=>512,'title'=>512,'authors'=>512,'isbn'=>32] as $field=>$limit){
+        foreach(['filename'=>512,'title'=>512,'authors'=>512,'isbn'=>32,'series'=>512] as $field=>$limit){
             try{$metadata[$field]=codex_kosync_text($p['metadata'][$field]??null,$limit);}
             catch(InvalidArgumentException $e){/* Optional metadata must not block progress. */}
         }
+        // CrossPoint sends the EPUB's place in its series as a float (calibre:series_index); 0.2.5 keeps it.
+        $index=$p['metadata']['series_index']??null;
+        if((is_int($index)||is_float($index))&&is_finite((float)$index)&&$index>0&&$index<=10000) $metadata['series_index']=(float)$index;
     }
     if($metadata) $result['metadata']=$metadata;
     return $result;

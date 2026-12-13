@@ -5,6 +5,8 @@ define('CODEX_KOSYNC_SESSION_PROBE',true);
 $GLOBALS['key']=md5('disposable-integration');
 $key=$GLOBALS['key'];
 update_option('codex_kosync_lab_account',['username'=>'lab','hash'=>password_hash($key,PASSWORD_DEFAULT)],false);
+// Linking is tested here; creating books belongs to Biblioteca 1.61.0 and its own test.
+update_option('codex_sync_create_enabled',0,false);
 function lab_request($method,$path,$data=null){
     global $key;
     $r=new WP_REST_Request($method,'/codex-sync/kosync'.$path);
@@ -57,5 +59,32 @@ lab_check(codex_kosync_lab_book_progress($id)===null);
 lab_check(codex_kosync_lab_book_stats($id)===null);
 lab_check(codex_kosync_lab_link_book($id,$d));
 lab_check(codex_kosync_lab_book_stats($id)===$stats);
+// iOS contract: the reader's fraction is kept as sent and each linked book appears once.
+lab_check(codex_kosync_lab_book_progress($id)['fraction']===0.42);
+lab_request('PUT','/syncs/progress',['document'=>$d,'device'=>'X4','device_id'=>'x4','progress'=>'/body/2','percentage'=>0.4319123]);
+$precise=codex_kosync_lab_book_progress($id);
+lab_check($precise['fraction']===0.4319123 && $precise['percentage']===43.19);
+lab_request('PUT','/syncs/progress',['document'=>$d,'device'=>'X4','device_id'=>'x4','progress'=>'/body/2','percentage'=>0.4319123]);
+$linked=codex_sync_linked_progress();
+lab_check(array_keys($linked)===[$id] && $linked[$id]['fraction']===0.4319123);
+lab_check(count(get_option('codex_kosync_lab_book_map'))===1);
+wp_set_current_user(0);
+lab_check(codex_sync_linked_progress()===[]);
+wp_set_current_user(get_user_by('login','labadmin')->ID);
+// Offline replay: sessions queued while offline arrive later, partly repeated; each session is stored once.
+$o=time()-7200;
+$queued=[];
+foreach([0,1,2] as $n) $queued[]=['session_id'=>'offline_'.$n,'document'=>$d,'started_at'=>$o+$n*1200,'ended_at'=>$o+$n*1200+600,'seconds'=>500,'utc_offset_minutes'=>60];
+lab_check(lab_request('PUT','/api/v1/stats/sessions',['device_id'=>'x4','items'=>array_slice($queued,0,2)])['accepted_session_ids']===['offline_0','offline_1']);
+$queued[]=['session_id'=>'offline_3','document'=>$d,'started_at'=>$o+3600,'ended_at'=>$o+4200,'seconds'=>300,'utc_offset_minutes'=>60];
+lab_check(lab_request('PUT','/api/v1/stats/sessions',['device_id'=>'x4','items'=>$queued])['accepted_session_ids']===['offline_0','offline_1','offline_2','offline_3']);
+$after=codex_kosync_lab_book_stats($id);
+lab_check($after['sessions']===$stats['sessions']+4 && $after['seconds']===$stats['seconds']+1800);
+// A session from a clock in the future is refused whole, so the reader keeps its outbox.
+$future=new WP_REST_Request('PUT','/codex-sync/kosync/api/v1/stats/sessions');
+$future->set_header('x-auth-user','lab');$future->set_header('x-auth-key',$key);$future->set_header('content-type','application/json');
+$future->set_body(wp_json_encode(['device_id'=>'x4','items'=>[['session_id'=>'clock_ahead','document'=>$d,'started_at'=>time()+60,'ended_at'=>time()+700,'seconds'=>500,'utc_offset_minutes'=>60]]]));
+lab_check(rest_get_server()->dispatch($future)->get_status()===422);
+lab_check(codex_kosync_lab_book_stats($id)===$after);
 delete_option('codex_kosync_lab_account');
 echo "Integration OK\n";
