@@ -164,21 +164,43 @@ function codex_sync_auto_link(string $doc): bool {
     if(!is_array($map)||in_array($doc,$map,true)) return false;
     $p=get_option('codex_kosync_lab_p_'.$doc,[]);
     $m=$p['metadata']??[];
-    $norm=static function($s){return strtolower(remove_accents(trim(preg_replace('/\s+/u',' ',(string)$s)??'')));};
     $isbn=codex_kosync_lab_isbn_variants(strtoupper(preg_replace('/[^0-9Xx]/','',(string)($m['isbn']??''))));
-    $title=$norm($m['title']??''); $author=$norm($m['authors']??'');
-    if(!$isbn && (!$title||!$author)) return false;
+    $title=codex_sync_title_key($m['title']??''); $authors=codex_sync_author_keys($m['authors']??'');
+    if(!$isbn && (!$title||!$authors)) return false;
     $isbn_ids=[];$title_ids=[];
     $ids=get_posts(['post_type'=>'fb_book','post_status'=>['publish','private','draft'],'fields'=>'ids','numberposts'=>-1,'suppress_filters'=>true]);
+    update_meta_cache('post',$ids);
     foreach($ids as $id){
         $stored=codex_kosync_lab_isbn_variants(strtoupper(preg_replace('/[^0-9Xx]/','',(string)get_post_meta($id,'_fb_book_isbn',true))));
         if($isbn && array_intersect($isbn,$stored)) $isbn_ids[]=(int)$id;
-        if($title && $author && $norm(get_post_field('post_title',$id,'raw'))===$title && $norm(get_post_meta($id,'_fb_book_author',true))===$author && (!$isbn||!$stored||array_intersect($isbn,$stored))) $title_ids[]=(int)$id;
+        // Title and author, whatever the ISBN: the EPUB usually carries the ebook's, the library the paper edition's
+        // (Fernando, 13 dec 2026: Las mentiras de Locke Lamora). Two books with that title and author link neither.
+        if($title && $authors && codex_sync_title_key(get_post_field('post_title',$id,'raw'))===$title && array_intersect($authors,codex_sync_author_keys(get_post_meta($id,'_fb_book_author',true)))) $title_ids[]=(int)$id;
     }
     $matches=$isbn_ids?:$title_ids;
     if(count($matches)!==1||isset($map[$matches[0]])) return false;
     $new=$map;$new[$matches[0]]=$doc;
     return codex_sync_save_map($map,$new);
+}
+
+/** A title as two are compared: no accents, capitals or extra spaces, nor the shop's «(Spanish Edition)». */
+function codex_sync_title_key($title): string {
+    $title=trim((string)$title);
+    $title=preg_replace('/\s*[\(\[][^\)\]]*(edition|edición|edicion|ebook|e-book|epub)[^\)\]]*[\)\]]\s*$/iu','',$title)??$title;
+    return strtolower(remove_accents(trim(preg_replace('/\s+/u',' ',$title)??$title)));
+}
+
+/** The ways an author may be written: «Scott Lynch» and «Lynch, Scott» are the same. */
+function codex_sync_author_keys($author): array {
+    $key=static fn($s)=>strtolower(remove_accents(trim(preg_replace('/\s+/u',' ',(string)$s)??'')));
+    $author=trim((string)$author);
+    if($author==='') return [];
+    $keys=[$key($author)];
+    if(substr_count($author,',')===1){
+        [$last,$first]=array_map('trim',explode(',',$author));
+        if($last!==''&&$first!=='') $keys[]=$key($first.' '.$last);
+    }
+    return array_values(array_unique($keys));
 }
 
 /** Shared compare-and-swap for all mapping writers. */
