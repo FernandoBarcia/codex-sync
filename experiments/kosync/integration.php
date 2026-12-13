@@ -57,5 +57,17 @@ lab_check(codex_kosync_lab_book_progress($id)===null);
 lab_check(codex_kosync_lab_book_stats($id)===null);
 lab_check(codex_kosync_lab_link_book($id,$d));
 lab_check(codex_kosync_lab_book_stats($id)===$stats);
+// iOS contract: the reader's fraction is kept as sent and each linked book appears once.
+lab_check(codex_kosync_lab_book_progress($id)['fraction']===0.42);
+lab_request('PUT','/syncs/progress',['document'=>$d,'device'=>'X4','device_id'=>'x4','progress'=>'/body/2','percentage'=>0.4319123]);
+$precise=codex_kosync_lab_book_progress($id);
+lab_check($precise['fraction']===0.4319123 && $precise['percentage']===43.19);
+lab_request('PUT','/syncs/progress',['document'=>$d,'device'=>'X4','device_id'=>'x4','progress'=>'/body/2','percentage'=>0.4319123]);
+$linked=codex_sync_linked_progress();
+lab_check(array_keys($linked)===[$id] && $linked[$id]['fraction']===0.4319123);
+lab_check(count(get_option('codex_kosync_lab_book_map'))===1);
+wp_set_current_user(0);
+lab_check(codex_sync_linked_progress()===[]);
+wp_set_current_user(get_user_by('login','labadmin')->ID);
 delete_option('codex_kosync_lab_account');
 echo "Integration OK\n";

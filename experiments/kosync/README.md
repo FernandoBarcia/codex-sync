@@ -39,3 +39,19 @@ The first version uses the reader's native manual synchronization action. No bac
 This review imports the six PHP modules from the 0.2.4 package. The project owner confirmed from his Xteink X4 Pro that the percentage on his site increased when he put the reader to sleep. That check confirms progress, not the automatic upload of sessions. Manual progress and session uploads were also reported.
 
 Pending physical checks: offline replay, upload of sessions on suspend, revocation, and detailed history and statistics. The reader's unverified TLS certificates remain a security blocker for production readiness. No firmware changes are planned.
+
+## 0.2.5 (unreleased) — iOS progress contract
+
+Additive changes on top of the imported 0.2.4 modules; no new routes, no schema change, no firmware change.
+
+- `codex_kosync_lab_book_progress()` also returns `fraction`, the reader's 0–1 value exactly as received. `percentage` keeps its two-decimal rounding for the admin screens.
+- `codex_sync_linked_progress()` returns the progress of every linked book the current user may edit, keyed by book ID (one entry per book, never one per document). Biblioteca 1.60.5 exposes it to the iOS app as `GET /wp-json/fb-books/v1/progress`.
+- `integration.php` now checks the untouched fraction, repeated uploads without duplicate links and the anonymous case.
+
+### CrossPoint rounding (read-only review of crosspoint-reader `e204e68`, 2026-12-12)
+
+The reader sends `percentage` as a 0–1 float. On screen it rounds half up to a whole number: `static_cast<int>(fraction * 100 + 0.5)` in the reader menu, the toolbar and the home screen (`EpubReaderActivity::bookPercentFor`, `BookProgress.cpp`); the status bar prints `%.0f%%`, which also rounds to the nearest. It never truncates. Clients that show whole percentages should round half up so 43.5 % reads «44 %» on both screens.
+
+### TLS limitation (unchanged)
+
+Every HTTP client of the firmware at `e204e68` still calls `setInsecure()` (`KOReaderSyncClient.cpp`, `PluginHttp.cpp`); no CA certificate or bundle is configured anywhere. The reader therefore does not authenticate the server: on an untrusted network an intermediary could read the `x-auth-key` header and the progress, and then write progress or sessions with it. It cannot reach the WordPress account or application passwords, which never leave the iOS app. Mitigations within this plugin: a dedicated reader-only credential (never a WordPress password), short rotation and immediate revocation from Tools › Codex Sync, strict payload validation, and no route that changes book fields or states. Synchronise on a trusted network. No firmware changes are planned; a definitive release still requires this limitation to be accepted explicitly.

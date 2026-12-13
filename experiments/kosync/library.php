@@ -14,7 +14,26 @@ function codex_kosync_lab_book_progress(int $book_id): ?array {
     $p=get_option('codex_kosync_lab_p_'.$doc);
     if (!is_array($p)||($p['document']??null)!==$doc||!isset($p['percentage'],$p['timestamp'])) return null;
     if (!is_numeric($p['percentage'])||$p['percentage']<0||$p['percentage']>1) return null;
-    return ['book_id'=>$book_id,'document'=>$doc,'percentage'=>round(100*(float)$p['percentage'],2),'updated_at'=>(int)$p['timestamp']];
+    // fraction keeps the reader's value untouched (0-1); percentage stays rounded for the admin screens.
+    return ['book_id'=>$book_id,'document'=>$doc,'percentage'=>round(100*(float)$p['percentage'],2),'fraction'=>(float)$p['percentage'],'updated_at'=>(int)$p['timestamp']];
+}
+
+/**
+ * Progress of every linked book the current user may edit, keyed by book ID: one entry per book, never per document.
+ * Books without a valid progress record are left out, so callers can tell «not linked» from «0 %».
+ */
+function codex_sync_linked_progress(): array {
+    $map=get_option('codex_kosync_lab_book_map',[]);
+    if(!is_array($map)) return [];
+    $out=[];
+    foreach($map as $id=>$doc){
+        $id=(int)$id;
+        if($id<=0||!current_user_can('edit_post',$id)||get_post_status($id)==='trash') continue;
+        $p=codex_kosync_lab_book_progress($id);
+        if($p) $out[$id]=$p;
+    }
+    ksort($out);
+    return $out;
 }
 /** Administrator-only mapping, with one book per document. */
 function codex_kosync_lab_link_book(int $book_id,string $doc): bool {
