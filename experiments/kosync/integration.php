@@ -5,6 +5,8 @@ define('CODEX_KOSYNC_SESSION_PROBE',true);
 $GLOBALS['key']=md5('disposable-integration');
 $key=$GLOBALS['key'];
 update_option('codex_kosync_lab_account',['username'=>'lab','hash'=>password_hash($key,PASSWORD_DEFAULT)],false);
+// Linking is tested here; creating books belongs to Biblioteca 1.61.0 and its own test.
+update_option('codex_sync_create_enabled',0,false);
 function lab_request($method,$path,$data=null){
     global $key;
     $r=new WP_REST_Request($method,'/codex-sync/kosync'.$path);

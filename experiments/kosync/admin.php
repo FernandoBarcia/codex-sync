@@ -16,6 +16,7 @@ function codex_kosync_lab_screen(){
         if($action==='auto_link_setting'){
             update_option('codex_sync_auto_link_enabled',isset($_POST['auto_link_enabled'])?1:0,false); // 1 or 0: update_option() does not store false for an option not saved yet.
             update_option('codex_sync_mark_read_enabled',isset($_POST['mark_read_enabled'])?1:0,false);
+            update_option('codex_sync_create_enabled',isset($_POST['create_enabled'])?1:0,false);
             $notice='Preferencia guardada.';
         }elseif($action==='rotate'){
             $username='codex-'.bin2hex(random_bytes(3));
@@ -63,7 +64,7 @@ function codex_kosync_lab_screen(){
     echo '</tbody></table>';
     echo '<h2>Automático</h2><form method="post">';
     wp_nonce_field('codex_kosync_lab');
-    echo '<label><input type="checkbox" name="auto_link_enabled" '.checked(get_option('codex_sync_auto_link_enabled',true),true,false).'> Vincular automáticamente por ISBN o título y autor inequívocos</label><br><label><input type="checkbox" name="mark_read_enabled" '.checked(get_option('codex_sync_mark_read_enabled',true),true,false).'> Marcar como leído al llegar a la última página en el Xteink (lo hace Biblioteca 1.60.7 o posterior)</label> <button class="button" name="lab_action" value="auto_link_setting">Guardar</button></form>';
+    echo '<label><input type="checkbox" name="auto_link_enabled" '.checked(get_option('codex_sync_auto_link_enabled',true),true,false).'> Vincular automáticamente por ISBN o título y autor inequívocos</label><br><label><input type="checkbox" name="mark_read_enabled" '.checked(get_option('codex_sync_mark_read_enabled',true),true,false).'> Marcar como leído al llegar a la última página en el Xteink (lo hace Biblioteca 1.60.7 o posterior)</label><br><label><input type="checkbox" name="create_enabled" '.checked(get_option('codex_sync_create_enabled',true),true,false).'> Crear en Leyendo los libros nuevos que no estén en la biblioteca (Biblioteca 1.61.0 o posterior)</label> <button class="button" name="lab_action" value="auto_link_setting">Guardar</button></form>';
     echo '<h2>Vincular libro existente</h2><form method="post">';
     wp_nonce_field('codex_kosync_lab');
     echo '<label>Libro <select name="book_id"><option value="">Seleccionar libro</option>';

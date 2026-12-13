@@ -12,4 +12,7 @@ $r=codex_kosync_history_item($s,1609503100);
 check($r['seconds']===500 && !isset($r['from']));
 rejects(fn()=>codex_kosync_history_item(array_replace($s,['seconds'=>601]),1609503100));
 rejects(fn()=>codex_kosync_history_item($s,1609502999));
+$m=codex_kosync_progress($p+['metadata'=>['title'=>'Mort','authors'=>'Terry Pratchett','series'=>'Mundodisco','series_index'=>4,'asin'=>'x']])['metadata'];
+check($m['series']==='Mundodisco' && $m['series_index']===4.0 && !isset($m['asin']));
+check(!isset(codex_kosync_progress($p+['metadata'=>['title'=>'Mort','series_index'=>-1]])['metadata']['series_index']));
 echo "OK\n";
