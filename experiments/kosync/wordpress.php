@@ -102,7 +102,68 @@ add_action('rest_api_init',function(){
                     return new WP_Error('invalid','Unsupported session; retained on reader',['status'=>422]);
                 }
             }
+            $known=get_option('codex_kosync_lab_session_devices',[]);
+            if(!is_array($known)) $known=[];
+            if($accepted&&!isset($known[$device])){$known[$device]=$now;update_option('codex_kosync_lab_session_devices',$known,false);}
             return ['until'=>$now,'accepted_session_ids'=>$accepted,'refused'=>$refused];
+        }
+    ]);
+});
+
+/**
+ * Licorice (Xteink's stock firmware) sends reading time as CrossPoint Sync counter snapshots: per book, the seconds of
+ * each local day, cumulative and resent as they grow. Each (device, book, day) becomes one session-shaped record, kept
+ * at the largest value seen, so the library reads it like CrossPoint's sessions and nothing is counted twice.
+ * A device that also sends real sessions is acknowledged but not stored here: its time already arrives that way.
+ */
+function codex_kosync_lab_daily_record(string $device,string $document,string $date,int $seconds,int $now): ?array {
+    $tz=wp_timezone();
+    $day=DateTimeImmutable::createFromFormat('!Y-m-d',$date,$tz);
+    if(!$day||$day->format('Y-m-d')!==$date) return null;
+    $from=$day->getTimestamp(); $to=$day->modify('+1 day')->getTimestamp()-1;
+    if($from>$now||$from<$now-730*86400) return null;
+    $end=min($now,$to);
+    $seconds=min($seconds,$end-$from+1);
+    if($seconds<10) return null;
+    $name='codex_kosync_lab_s_'.hash('sha256',$device.':daily:'.$document.':'.$date);
+    $old=get_option($name);
+    if(is_array($old)&&isset($old['seconds'],$old['end'])){
+        $seconds=max((int)$old['seconds'],$seconds);
+        $end=max((int)$old['end'],$end);
+    }
+    $v=['document'=>$document,'session_id'=>'day-'.$date,'start'=>max($from,$end-$seconds),'end'=>$end,'seconds'=>$seconds,'offset'=>(int)round($tz->getOffset($day)/60),'daily'=>true];
+    if(is_array($old)&&$old===$v) return $v;
+    if(!update_option($name,$v,false)&&get_option($name)!==$v) return null;
+    return $v;
+}
+add_action('rest_api_init',function(){
+    $ack=fn()=>['until'=>time(),'counter_ids'=>1];
+    register_rest_route('codex-sync/kosync','/api/v1/stats/counters/global',[
+        'methods'=>'PUT','permission_callback'=>'codex_kosync_lab_auth',
+        // The device's lifetime totals carry no book: nothing to keep, only the acknowledgment it waits for.
+        'callback'=>fn($r)=>strlen($r->get_body())>65536?new WP_Error('too_large','Too large',['status'=>413]):$ack(),
+    ]);
+    register_rest_route('codex-sync/kosync','/api/v1/stats/counters/books',[
+        'methods'=>'PUT','permission_callback'=>'codex_kosync_lab_auth',
+        'callback'=>function($r)use($ack){
+            if(strlen($r->get_body())>65536) return new WP_Error('too_large','Too large',['status'=>413]);
+            $p=$r->get_json_params();
+            if(!is_array($p)||!is_array($p['items']??null)||count($p['items'])>20) return new WP_Error('invalid','Invalid batch',['status'=>400]);
+            try {$device=codex_kosync_text($p['device_id']??null,128);} catch(InvalidArgumentException $e){return new WP_Error('invalid','Invalid device',['status'=>400]);}
+            $now=time(); $books=0; $days=0;
+            $sessions=get_option('codex_kosync_lab_session_devices',[]);
+            $skip=is_array($sessions)&&isset($sessions[$device]);
+            foreach($p['items'] as $item){
+                if(!is_array($item)) continue;
+                try {$document=codex_kosync_document($item['document']??null);} catch(InvalidArgumentException $e){continue;}
+                $books++;
+                if($skip||!is_array($item['daily']??null)) continue;
+                foreach(array_slice($item['daily'],0,20) as $d){
+                    if(!is_array($d)||!is_string($d['date']??null)||!is_int($d['seconds']??null)||$d['seconds']<0) continue;
+                    if(codex_kosync_lab_daily_record($device,$document,$d['date'],$d['seconds'],$now)!==null) $days++;
+                }
+            }
+            return $ack()+['accepted'=>$books,'accepted_daily'=>$days];
         }
     ]);
 });
@@ -132,6 +193,7 @@ add_filter('rest_post_dispatch',function($response,$server,$request){
     elseif($path==='syncs/progress'||$path==='api/v1/progress') $kind='progress_upload';
     elseif(preg_match('~^(syncs|api/v1)/progress/[a-f0-9]{32}$~D',$path)) $kind='progress_download';
     elseif($path==='api/v1/stats/sessions') $kind='sessions';
+    elseif($path==='api/v1/stats/counters/books') $kind='sessions';
     elseif(strpos($path,'api/v1/bookmarks/')===0) $kind='extension_probe';
     if($kind===null) return $response;
     $status=$response->get_status();
@@ -140,7 +202,7 @@ add_filter('rest_post_dispatch',function($response,$server,$request){
     $entry=['status'=>$status,'time'=>time()];
     if($kind==='sessions' && $status===200){
         $data=$response->get_data();
-        $entry['accepted']=count($data['accepted_session_ids']??[]);
+        $entry['accepted']=isset($data['accepted_daily'])?(int)$data['accepted_daily']:count($data['accepted_session_ids']??[]);
     }
     update_option('codex_kosync_lab_diag_'.$kind,$entry,false);
     return $response;
