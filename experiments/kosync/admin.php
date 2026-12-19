@@ -18,6 +18,8 @@ function codex_kosync_lab_screen(){
             update_option('codex_sync_mark_read_enabled',isset($_POST['mark_read_enabled'])?1:0,false);
             update_option('codex_sync_create_enabled',isset($_POST['create_enabled'])?1:0,false);
             $notice='Preferencia guardada.';
+        }elseif(($log_notice=codex_kosync_log_handle($action))!==null){
+            $notice=$log_notice;
         }elseif($action==='rotate'){
             $username='codex-'.bin2hex(random_bytes(3));
             $password=bin2hex(random_bytes(8));
@@ -52,6 +54,7 @@ function codex_kosync_lab_screen(){
     echo '<form method="post">';
     wp_nonce_field('codex_kosync_lab');
     echo '<button class="button" name="lab_action" value="rotate">Generar o renovar credenciales</button> <button class="button" name="lab_action" value="revoke">Revocar credenciales</button></form>';
+    codex_kosync_log_screen();
     echo '<h2>Diagnóstico de conexión</h2><table class="widefat"><thead><tr><th>Operación</th><th>Último resultado</th><th>Fecha</th></tr></thead><tbody>';
     foreach(['authentication','progress_upload','progress_download','sessions','extension_probe'] as $kind){
         $entry=get_option('codex_kosync_lab_diag_'.$kind,[]);
