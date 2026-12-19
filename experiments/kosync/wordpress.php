@@ -22,19 +22,20 @@ function codex_kosync_lab_auth($r) {
     }
     return true;
 }
-add_action('rest_api_init',function(){
-    $ns='codex-sync/kosync';
-    register_rest_route($ns,'/users/auth',['methods'=>'GET','permission_callback'=>'codex_kosync_lab_auth','callback'=>fn()=>['authorized'=>'OK']]);
-    register_rest_route($ns,'/syncs/progress',['methods'=>'PUT','permission_callback'=>'codex_kosync_lab_auth','callback'=>function($r){
+/** One save for /syncs/progress and CrossPoint Sync's /api/v1/progress (Licorice tries the latter first). */
+function codex_kosync_lab_save_progress($r){
         if(strlen($r->get_body())>8192) return new WP_Error('too_large','Too large',['status'=>413]);
         try {
             $p=$r->get_json_params();
             if(!is_array($p)) throw new InvalidArgumentException('JSON');
             $v=codex_kosync_progress($p);
             $v['timestamp']=time();
+            $position=codex_kosync_position($p['position']??null);
             $name='codex_kosync_lab_p_'.$v['document'];
             $old=get_option($name,[]);
             if(is_array($old)&&is_array($old['metadata']??null)) $v['metadata']=array_merge($old['metadata'],$v['metadata']??[]);
+            // Only a position sent with this percentage: an older one would point another reader back.
+            if($position!==null) $v['position']=$position;
             $ok=update_option($name,$v,false);
             if(!$ok && get_option($name)!==$v) return new WP_Error('storage','Storage failed',['status'=>500]);
             codex_sync_auto_link($v['document']);
@@ -42,6 +43,22 @@ add_action('rest_api_init',function(){
             do_action('codex_sync_progress_saved',$v['document'],(float)$v['percentage']);
             return ['document'=>$v['document'],'timestamp'=>$v['timestamp']];
         } catch(InvalidArgumentException $e){return new WP_Error('invalid','Invalid progress',['status'=>400]);}
+}
+
+add_action('rest_api_init',function(){
+    $ns='codex-sync/kosync';
+    register_rest_route($ns,'/users/auth',['methods'=>'GET','permission_callback'=>'codex_kosync_lab_auth','callback'=>fn()=>['authorized'=>'OK']]);
+    register_rest_route($ns,'/syncs/progress',['methods'=>'PUT','permission_callback'=>'codex_kosync_lab_auth','callback'=>'codex_kosync_lab_save_progress']);
+    register_rest_route($ns,'/api/v1/progress',['methods'=>'PUT','permission_callback'=>'codex_kosync_lab_auth','callback'=>'codex_kosync_lab_save_progress']);
+    register_rest_route($ns,'/api/v1/progress/(?P<document>[a-f0-9]{32})',['methods'=>'GET','permission_callback'=>'codex_kosync_lab_auth','callback'=>function($r){
+        // CrossPoint Sync shape: every device row, newest first. Codex Sync keeps the latest row only.
+        $doc=$r['document'];
+        $p=get_option('codex_kosync_lab_p_'.$doc,[]);
+        $devices=[];
+        if(is_array($p)&&($p['document']??null)===$doc&&isset($p['percentage'],$p['timestamp'])){
+            $devices[]=['device_id'=>$p['device_id']??($p['device']??''),'device'=>$p['device']??'','percentage'=>(float)$p['percentage'],'progress'=>$p['progress']??'','position'=>is_array($p['position']??null)?$p['position']:null,'timestamp'=>(int)$p['timestamp']];
+        }
+        return ['document'=>$doc,'devices'=>$devices];
     }]);
     register_rest_route($ns,'/syncs/progress/(?P<document>[a-f0-9]{32})',['methods'=>'GET','permission_callback'=>'codex_kosync_lab_auth','callback'=>fn($r)=>rest_ensure_response(get_option('codex_kosync_lab_p_'.$r['document'],(object)[]))]);
 });
@@ -112,8 +129,8 @@ add_filter('rest_post_dispatch',function($response,$server,$request){
     $path=substr($route,strlen($prefix));
     $kind=null;
     if($path==='users/auth') $kind='authentication';
-    elseif($path==='syncs/progress') $kind='progress_upload';
-    elseif(preg_match('~^syncs/progress/[a-f0-9]{32}$~D',$path)) $kind='progress_download';
+    elseif($path==='syncs/progress'||$path==='api/v1/progress') $kind='progress_upload';
+    elseif(preg_match('~^(syncs|api/v1)/progress/[a-f0-9]{32}$~D',$path)) $kind='progress_download';
     elseif($path==='api/v1/stats/sessions') $kind='sessions';
     elseif(strpos($path,'api/v1/bookmarks/')===0) $kind='extension_probe';
     if($kind===null) return $response;

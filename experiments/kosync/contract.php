@@ -39,3 +39,16 @@ function codex_kosync_history_item(array $p, int $now): array {
     // No progress fields: unknown is not zero. Keep separate from detailed events.
     return compact('document','session_id','start','end','seconds','offset');
 }
+
+/** CrossPoint Sync's optional `position` (CompactPosition). Unknown or invalid fields are dropped; never blocks progress. */
+function codex_kosync_position($p): ?array {
+    if (!is_array($p)) return null;
+    $out=[];
+    $ints=['pctQ'=>1000000,'spine'=>65535,'page'=>65535,'pages'=>65535,'para'=>65535,'li'=>65535];
+    foreach ($ints as $k=>$max) if (isset($p[$k]) && is_int($p[$k]) && $p[$k]>=0 && $p[$k]<=$max) $out[$k]=$p[$k];
+    foreach (['anchor'=>48,'xpath'=>4096] as $k=>$max) {
+        try { if (isset($p[$k])) $out[$k]=codex_kosync_text($p[$k],$max); } catch (InvalidArgumentException $e) {}
+    }
+    return isset($out['pctQ']) ? $out : null;
+}
+
