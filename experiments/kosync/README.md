@@ -70,3 +70,7 @@ With «Extras de CrossPoint → Sincronizar estadísticas» on, Licorice sends n
 ### Request log grouped by synchronization, 0.2.9
 
 The log screen groups requests that arrive less than 90 s apart from the same client into one synchronization: a collapsed row with the date, the reader (Licorice's body says `GanCao`), what it did (progress sent, the book's reading time, sessions) and how many requests failed; the requests and their bodies open inside. Only the last 8 synchronizations show unless «Ver las N sincronizaciones» is followed. Above them, one line lists the routes the reader still asks for and Codex Sync does not answer (a route that answered later is left out; document ids become `{documento}`). Storage, the 100-request cap and the JSON download are unchanged.
+
+### Routes left unanswered on purpose, 0.2.10
+
+Licorice asks after every sync for `PUT /api/v1/documents` and `GET /api/v1/stats/summary`, `/streak` and `/books`. They stay 404 on purpose: the three stats reads would only send the reader its own numbers back (and the protocol lets a reader restore its history from `/stats/books`, so incomplete data could overwrite its counters), and the documents list repeats the title, authors and filename already sent with the progress. The log shows them in grey as «sin uso» instead of as failures, and the line of routes the reader asks for lists neither them nor a route this version now answers.

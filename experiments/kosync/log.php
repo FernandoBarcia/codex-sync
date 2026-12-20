@@ -111,6 +111,28 @@ function codex_kosync_log_device(array $entries): string {
     return $agent !== '' ? $agent : 'Desconocido';
 }
 
+/**
+ * Routes Licorice asks for that Codex Sync leaves unanswered on purpose: the three stats reads
+ * would only feed the reader back its own numbers (and wrong ones could overwrite its counters),
+ * and the documents list repeats the metadata already sent with the progress.
+ */
+function codex_kosync_log_unused(string $method, string $path, int $status): bool {
+    if ($status !== 404) return false;
+    return ($method === 'PUT' && $path === '/api/v1/documents')
+        || ($method === 'GET' && in_array($path, ['/api/v1/stats/summary', '/api/v1/stats/streak', '/api/v1/stats/books'], true));
+}
+
+/** Whether this version answers a route that failed before, so a fixed 404 stops being listed. */
+function codex_kosync_log_route_exists(string $key): bool {
+    [$method, $path] = explode(' ', $key, 2) + ['', ''];
+    $path = '/codex-sync/kosync'.str_replace('{documento}', str_repeat('0', 32), $path);
+    foreach (rest_get_server()->get_routes('codex-sync/kosync') as $route => $handlers) {
+        if (!preg_match('@^'.$route.'$@i', $path)) continue;
+        foreach ($handlers as $handler) if (!empty($handler['methods'][$method])) return true;
+    }
+    return false;
+}
+
 /** Requests one second to a minute and a half apart belong to the same synchronization. */
 function codex_kosync_log_groups(array $log): array {
     usort($log, fn($a, $b) => (int)($a['time'] ?? 0) <=> (int)($b['time'] ?? 0));
@@ -125,11 +147,12 @@ function codex_kosync_log_groups(array $log): array {
 
 /** One line on what a synchronization did: progress sent, reading time, failures. */
 function codex_kosync_log_summary(array $entries): array {
-    $parts = []; $failed = [];
+    $parts = []; $failed = []; $unused = [];
     foreach ($entries as $e) {
         $path = substr((string)($e['route'] ?? ''), strlen('/codex-sync/kosync'));
         $status = (int)($e['status'] ?? 0);
         $body = is_string($e['body'] ?? null) ? json_decode($e['body'], true) : null;
+        if (codex_kosync_log_unused((string)($e['method'] ?? ''), $path, $status)) { $unused[$path] = true; continue; }
         if ($status >= 400) { $failed[($e['method'] ?? '').' '.($path !== '' ? $path : '/')] = $status; continue; }
         if (($e['method'] ?? '') === 'PUT' && preg_match('~^/(syncs|api/v1)/progress$~', $path) && is_array($body) && isset($body['percentage'])) {
             $parts['progress'] = 'Progreso enviado: '.number_format_i18n(100 * (float)$body['percentage'], 1).' %';
@@ -148,7 +171,7 @@ function codex_kosync_log_summary(array $entries): array {
     if (isset($parts['progress'])) unset($parts['read']);
     $order = array_flip(['auth', 'read', 'progress', 'time']);
     uksort($parts, fn($a, $b) => $order[$a] <=> $order[$b]);
-    return [array_values($parts), $failed];
+    return [array_values($parts), $failed, count($unused)];
 }
 
 function codex_kosync_log_screen(): void {
@@ -170,6 +193,7 @@ function codex_kosync_log_screen(): void {
 .cks-log .cks-who{color:#50575e;min-width:6em}
 .cks-log .cks-what{flex:1}
 .cks-log .cks-bad{color:#b32d2e}
+.cks-log .cks-off{color:#8c8f94}
 .cks-log table{border:0;border-top:1px solid #dcdcde}
 .cks-log pre{white-space:pre-wrap;max-height:24em;overflow:auto;margin:4px 0 0;font-size:12px}
 .cks-log .cks-missing{margin:0 0 12px;padding:8px 12px;background:#fcf9e8;border-left:4px solid #dba617}
@@ -192,9 +216,10 @@ function codex_kosync_log_screen(): void {
     foreach (array_reverse($groups) as $entries) foreach ($entries as $e) {
         $key = ($e['method'] ?? '').' '.preg_replace('~/[a-f0-9]{32}$~', '/{documento}', substr((string)($e['route'] ?? ''), strlen('/codex-sync/kosync')));
         $last[$key] = (int)($e['status'] ?? 0);
+        if (codex_kosync_log_unused((string)($e['method'] ?? ''), substr((string)($e['route'] ?? ''), strlen('/codex-sync/kosync')), $last[$key])) continue;
         if ($last[$key] === 404) $missing[$key] = ($missing[$key] ?? 0) + 1;
     }
-    $missing = array_filter($missing, fn($n, $key) => $last[$key] === 404, ARRAY_FILTER_USE_BOTH);
+    $missing = array_filter($missing, fn($n, $key) => $last[$key] === 404 && !codex_kosync_log_route_exists($key), ARRAY_FILTER_USE_BOTH);
     if ($missing) {
         arsort($missing);
         $items = [];
@@ -205,10 +230,11 @@ function codex_kosync_log_screen(): void {
     }
 
     foreach ($shown as $index => $entries) {
-        [$parts, $failed] = codex_kosync_log_summary($entries);
+        [$parts, $failed, $unused] = codex_kosync_log_summary($entries);
         $start = (int)$entries[0]['time'];
         $what = $parts ? implode(' · ', array_map('esc_html', $parts)) : count($entries).' peticiones';
         $bad = $failed ? ' <span class="cks-bad">· '.count($failed).(count($failed) === 1 ? ' fallo' : ' fallos').'</span>' : '';
+        if ($unused) $bad .= ' <span class="cks-off">· '.$unused.' sin uso</span>';
         if (array_filter($entries, fn($e) => empty($e['https']))) $bad .= ' <strong class="cks-bad">· sin HTTPS</strong>';
         echo '<details class="cks-sync"'.($index === 0 ? ' open' : '').'><summary>';
         echo '<span class="cks-when">'.esc_html(wp_date('j M, H:i', $start)).'</span>';
@@ -226,7 +252,8 @@ function codex_kosync_log_screen(): void {
             echo '<tr><td style="width:5em">'.esc_html(wp_date('H:i:s', (int)$e['time'])).'</td>';
             echo '<td><code>'.esc_html(($e['method'] ?? '').' '.($path !== '' ? $path : '/')).'</code>';
             echo '<details><summary>Detalle</summary><pre>'.esc_html(wp_json_encode($detail, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)).'</pre></details></td>';
-            echo '<td style="width:5em"'.($status >= 400 ? ' class="cks-bad"' : '').'>'.$status.'</td></tr>';
+            if (codex_kosync_log_unused((string)($e['method'] ?? ''), $path, $status)) echo '<td style="width:7em" class="cks-off">'.$status.' · sin uso</td></tr>';
+            else echo '<td style="width:7em"'.($status >= 400 ? ' class="cks-bad"' : '').'>'.$status.'</td></tr>';
         }
         echo '</tbody></table></details>';
     }
