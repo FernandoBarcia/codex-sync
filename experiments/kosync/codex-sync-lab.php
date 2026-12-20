@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Codex Sync
  * Description: Sincronización de lectura con CrossPoint.
- * Version: 0.2.8
+ * Version: 0.2.9
  * Requires PHP: 7.4
  */
 defined('ABSPATH') || exit;

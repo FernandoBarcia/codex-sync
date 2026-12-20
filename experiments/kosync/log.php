@@ -96,25 +96,144 @@ function codex_kosync_log_handle(string $action): ?string {
     return null;
 }
 
+/** Readable name of what sent a group of requests: the reader's own name when its body says it. */
+function codex_kosync_log_device(array $entries): string {
+    foreach ($entries as $e) {
+        $body = is_string($e['body'] ?? null) ? json_decode($e['body'], true) : null;
+        $device = is_array($body) ? (string)($body['device'] ?? '') : '';
+        if ($device === 'GanCao') return 'Licorice';
+        if ($device !== '') return $device;
+    }
+    $agent = (string)($entries[0]['headers']['user_agent'] ?? '');
+    if (strpos($agent, 'ESP32') === 0) return 'Xteink';
+    if (strpos($agent, 'curl') === 0) return 'curl';
+    if (strpos($agent, 'Mozilla') === 0) return 'Navegador';
+    return $agent !== '' ? $agent : 'Desconocido';
+}
+
+/** Requests one second to a minute and a half apart belong to the same synchronization. */
+function codex_kosync_log_groups(array $log): array {
+    usort($log, fn($a, $b) => (int)($a['time'] ?? 0) <=> (int)($b['time'] ?? 0));
+    $groups = [];
+    foreach ($log as $e) {
+        $last = $groups ? end($groups[count($groups) - 1]) : null;
+        $same = $last && (int)$e['time'] - (int)$last['time'] <= 90 && ($e['headers']['user_agent'] ?? '') === ($last['headers']['user_agent'] ?? '');
+        if ($same) $groups[count($groups) - 1][] = $e; else $groups[] = [$e];
+    }
+    return array_reverse($groups);
+}
+
+/** One line on what a synchronization did: progress sent, reading time, failures. */
+function codex_kosync_log_summary(array $entries): array {
+    $parts = []; $failed = [];
+    foreach ($entries as $e) {
+        $path = substr((string)($e['route'] ?? ''), strlen('/codex-sync/kosync'));
+        $status = (int)($e['status'] ?? 0);
+        $body = is_string($e['body'] ?? null) ? json_decode($e['body'], true) : null;
+        if ($status >= 400) { $failed[($e['method'] ?? '').' '.($path !== '' ? $path : '/')] = $status; continue; }
+        if (($e['method'] ?? '') === 'PUT' && preg_match('~^/(syncs|api/v1)/progress$~', $path) && is_array($body) && isset($body['percentage'])) {
+            $parts['progress'] = 'Progreso enviado: '.number_format_i18n(100 * (float)$body['percentage'], 1).' %';
+        } elseif (preg_match('~^/(syncs|api/v1)/progress/~', $path) && !isset($parts['progress'])) {
+            $parts['read'] = 'Progreso consultado';
+        } elseif ($path === '/api/v1/stats/counters/books' && is_array($body)) {
+            $seconds = 0;
+            foreach ((array)($body['items'] ?? []) as $item) $seconds = max($seconds, (int)($item['seconds'] ?? 0));
+            $parts['time'] = 'Tiempo del libro: '.codex_sync_duration($seconds);
+        } elseif ($path === '/api/v1/stats/sessions' && is_array($body)) {
+            $parts['time'] = count((array)($body['items'] ?? [])).' sesiones enviadas';
+        } elseif ($path === '/users/auth') {
+            $parts['auth'] = 'Sesión iniciada';
+        }
+    }
+    if (isset($parts['progress'])) unset($parts['read']);
+    $order = array_flip(['auth', 'read', 'progress', 'time']);
+    uksort($parts, fn($a, $b) => $order[$a] <=> $order[$b]);
+    return [array_values($parts), $failed];
+}
+
 function codex_kosync_log_screen(): void {
     $until = (int)get_option(CODEX_KOSYNC_LOG_UNTIL, 0);
     $log = get_option(CODEX_KOSYNC_LOG_OPTION, []);
     if (!is_array($log)) $log = [];
-    echo '<h2>Registro de peticiones</h2><p>';
-    echo codex_kosync_log_active() ? 'Activo hasta el '.esc_html(wp_date('Y-m-d H:i', $until)).'.' : 'Desactivado.';
-    echo ' Guarda las últimas '.CODEX_KOSYNC_LOG_MAX.' peticiones del lector, también las que fallan o piden rutas desconocidas. Nunca guarda la contraseña ni la clave.</p>';
+    $groups = codex_kosync_log_groups($log);
+    $show_all = isset($_GET['registro']) && $_GET['registro'] === 'todo';
+    $shown = $show_all ? $groups : array_slice($groups, 0, 8);
+
+    echo '<style>
+.cks-log{max-width:70em}
+.cks-log details.cks-sync{border:1px solid #dcdcde;background:#fff;margin:0 0 6px;border-radius:4px}
+.cks-log details.cks-sync>summary{cursor:pointer;padding:8px 12px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;list-style:none}
+.cks-log details.cks-sync>summary::-webkit-details-marker{display:none}
+.cks-log details.cks-sync>summary:before{content:"▸";color:#787c82}
+.cks-log details.cks-sync[open]>summary:before{content:"▾"}
+.cks-log .cks-when{font-weight:600;min-width:9.5em}
+.cks-log .cks-who{color:#50575e;min-width:6em}
+.cks-log .cks-what{flex:1}
+.cks-log .cks-bad{color:#b32d2e}
+.cks-log table{border:0;border-top:1px solid #dcdcde}
+.cks-log pre{white-space:pre-wrap;max-height:24em;overflow:auto;margin:4px 0 0;font-size:12px}
+.cks-log .cks-missing{margin:0 0 12px;padding:8px 12px;background:#fcf9e8;border-left:4px solid #dba617}
+</style>';
+    echo '<div class="cks-log"><h2>Registro de peticiones</h2><p>';
+    echo codex_kosync_log_active() ? 'Activo hasta el '.esc_html(wp_date('j \d\e F, H:i', $until)).'.' : 'Desactivado.';
+    echo ' Guarda las últimas '.CODEX_KOSYNC_LOG_MAX.' peticiones, agrupadas por sincronización. Nunca guarda la contraseña ni la clave.</p>';
     echo '<form method="post" style="display:inline">';
     wp_nonce_field('codex_kosync_lab');
-    echo '<button class="button" name="lab_action" value="log_on">Activar 7 días</button> <button class="button" name="lab_action" value="log_off">Desactivar</button> <button class="button" name="lab_action" value="log_clear">Vaciar</button></form> ';
-    echo '<a class="button button-primary" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=codex_kosync_log_download'), 'codex_kosync_log_download')).'">Descargar JSON</a>';
-    echo '<table class="widefat striped" style="margin-top:1em"><thead><tr><th>Fecha</th><th>Petición</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody>';
-    if (!$log) echo '<tr><td colspan="4">Sin peticiones todavía.</td></tr>';
-    foreach (array_reverse($log) as $e) {
-        $detail = ['Cabeceras' => $e['headers'] ?? [], 'Parámetros' => $e['query'] ?? [], 'Cuerpo' => $e['body'] ?? null, 'Respuesta' => $e['response'] ?? null];
-        echo '<tr><td>'.esc_html(wp_date('Y-m-d H:i:s', (int)($e['time'] ?? 0))).'</td>';
-        echo '<td><code>'.esc_html(($e['method'] ?? '').' '.($e['route'] ?? '')).'</code>'.(empty($e['https']) ? ' <strong>sin HTTPS</strong>' : '').'</td>';
-        echo '<td>HTTP '.(int)($e['status'] ?? 0).'</td>';
-        echo '<td><details><summary>Ver</summary><pre style="white-space:pre-wrap;max-width:60em">'.esc_html(wp_json_encode($detail, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)).'</pre></details></td></tr>';
+    echo codex_kosync_log_active()
+        ? '<button class="button" name="lab_action" value="log_off">Desactivar</button> '
+        : '<button class="button" name="lab_action" value="log_on">Activar 7 días</button> ';
+    echo '<button class="button" name="lab_action" value="log_clear">Vaciar</button></form> ';
+    echo '<a class="button" href="'.esc_url(wp_nonce_url(admin_url('admin-post.php?action=codex_kosync_log_download'), 'codex_kosync_log_download')).'">Descargar JSON</a>';
+
+    if (!$log) { echo '<p>Sin peticiones todavía.</p></div>'; return; }
+
+    // Routes the reader still asks for and Codex Sync does not answer: one that answered later is left out.
+    $missing = []; $last = [];
+    foreach (array_reverse($groups) as $entries) foreach ($entries as $e) {
+        $key = ($e['method'] ?? '').' '.preg_replace('~/[a-f0-9]{32}$~', '/{documento}', substr((string)($e['route'] ?? ''), strlen('/codex-sync/kosync')));
+        $last[$key] = (int)($e['status'] ?? 0);
+        if ($last[$key] === 404) $missing[$key] = ($missing[$key] ?? 0) + 1;
     }
-    echo '</tbody></table>';
+    $missing = array_filter($missing, fn($n, $key) => $last[$key] === 404, ARRAY_FILTER_USE_BOTH);
+    if ($missing) {
+        arsort($missing);
+        $items = [];
+        foreach ($missing as $route => $n) $items[] = '<code>'.esc_html($route).'</code> ×'.(int)$n;
+        echo '<p class="cks-missing" style="margin-top:12px"><strong>El lector pide y Codex Sync no tiene:</strong> '.implode(', ', $items).'</p>';
+    } else {
+        echo '<p></p>';
+    }
+
+    foreach ($shown as $index => $entries) {
+        [$parts, $failed] = codex_kosync_log_summary($entries);
+        $start = (int)$entries[0]['time'];
+        $what = $parts ? implode(' · ', array_map('esc_html', $parts)) : count($entries).' peticiones';
+        $bad = $failed ? ' <span class="cks-bad">· '.count($failed).(count($failed) === 1 ? ' fallo' : ' fallos').'</span>' : '';
+        if (array_filter($entries, fn($e) => empty($e['https']))) $bad .= ' <strong class="cks-bad">· sin HTTPS</strong>';
+        echo '<details class="cks-sync"'.($index === 0 ? ' open' : '').'><summary>';
+        echo '<span class="cks-when">'.esc_html(wp_date('j M, H:i', $start)).'</span>';
+        echo '<span class="cks-who">'.esc_html(codex_kosync_log_device($entries)).'</span>';
+        echo '<span class="cks-what">'.$what.$bad.'</span>';
+        echo '<span class="cks-who">'.count($entries).' pet.</span></summary>';
+        echo '<table class="widefat striped"><tbody>';
+        foreach ($entries as $e) {
+            $status = (int)($e['status'] ?? 0);
+            $path = substr((string)($e['route'] ?? ''), strlen('/codex-sync/kosync'));
+            $detail = array_filter(['Cuerpo' => $e['body'] ?? null, 'Respuesta' => $e['response'] ?? null, 'Parámetros' => $e['query'] ?? [], 'Cabeceras' => $e['headers'] ?? []]);
+            foreach (['Cuerpo', 'Respuesta'] as $k) {
+                if (isset($detail[$k]) && is_string($detail[$k]) && is_array($json = json_decode($detail[$k], true))) $detail[$k] = $json;
+            }
+            echo '<tr><td style="width:5em">'.esc_html(wp_date('H:i:s', (int)$e['time'])).'</td>';
+            echo '<td><code>'.esc_html(($e['method'] ?? '').' '.($path !== '' ? $path : '/')).'</code>';
+            echo '<details><summary>Detalle</summary><pre>'.esc_html(wp_json_encode($detail, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)).'</pre></details></td>';
+            echo '<td style="width:5em"'.($status >= 400 ? ' class="cks-bad"' : '').'>'.$status.'</td></tr>';
+        }
+        echo '</tbody></table></details>';
+    }
+    if (!$show_all && count($groups) > count($shown)) {
+        echo '<p><a href="'.esc_url(add_query_arg('registro', 'todo')).'">Ver las '.count($groups).' sincronizaciones</a></p>';
+    } elseif ($show_all && count($groups) > 8) {
+        echo '<p><a href="'.esc_url(remove_query_arg('registro')).'">Ver solo las últimas</a></p>';
+    }
+    echo '</div>';
 }
